@@ -1,0 +1,18 @@
+namespace bldc
+
+pub fn inputln(prompt: str) -> str 
+needs {std.sys.Stdio} 
+fails {std.sys.IoError, std.Malformed}  {
+    std.sys.Stdio.write_out(prompt)?
+    let buffer = std.bytes.Bytes.new()
+    std.sys.Stdio.read_in(mut buffer)?
+    buffer.to_str()?   
+}
+
+pub fn input_u64(prompt: str) -> u64 
+needs {std.sys.Stdio} 
+fails {std.sys.IoError, std.Malformed, std.Overflow}  {
+        let text = inputln(prompt)?
+        std.num.parse_u64(text.trim())?
+}
+

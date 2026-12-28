@@ -1,0 +1,4 @@
+Package {
+    name: "bldc"
+    version: "0.1.0"
+}
