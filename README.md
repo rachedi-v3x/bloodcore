@@ -36,7 +36,7 @@ BloodCore currently provides four utility modules:
 Add BloodCore to your BLOOD project using the package manager:
 
 ```bash
-blood pkg add https://github.com/rachedi-v3x/bloodcore.git --tag v0.1.1 --name bldc
+blood pkg add https://github.com/rachedi-v3x/bloodcore.git --tag v0.1.2 --name bldc
 blood pkg lock
 ```
 
@@ -54,7 +54,7 @@ deps: [
         name: "bldc",
         source: .Git {
             url: "https://github.com/rachedi-v3x/bloodcore.git",
-            tag: "v0.1.1"
+            tag: "v0.1.2"
         },
         caps: [.Stdio, .Tty]
     }
