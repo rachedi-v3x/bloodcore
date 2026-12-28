@@ -1,0 +1,291 @@
+namespace bldc.math
+
+/// Absolute value of `x`.
+pub fn abs(x: f64) -> f64 {
+    std.f64.abs(x)
+}
+
+/// Absolute value of `x`; fails with `std.Overflow` for `std.i64.MIN`.
+pub fn abs_i64(x: i64) -> i64 fails { std.Overflow } {
+    if x < 0 { std.i64.checked_neg(x)? } else { x }
+}
+
+/// Smaller of `a` and `b`, ignoring NaN.
+pub fn min(a: f64, b: f64) -> f64 {
+    std.f64.min(a, b)
+}
+
+/// Larger of `a` and `b`, ignoring NaN.
+pub fn max(a: f64, b: f64) -> f64 {
+    std.f64.max(a, b)
+}
+
+/// `x` inside `[lo, hi]`; reversed bounds are swapped, NaN bounds return `x`.
+pub fn clamp(x: f64, lo: f64, hi: f64) -> f64 {
+    if lo.is_nan() || hi.is_nan() { return x }
+    let low = std.f64.min(lo, hi)
+    let high = std.f64.max(lo, hi)
+    std.f64.clamp(x, low, high)
+}
+
+/// `x * x`.
+pub fn square(x: f64) -> f64 {
+    x * x
+}
+
+/// `x * x * x`.
+pub fn cube(x: f64) -> f64 {
+    x * x * x
+}
+
+/// `base` raised to `exp` (float exponent).
+pub fn pow(base: f64, exp: f64) -> f64 {
+    std.f64.pow(base, exp)
+}
+
+/// Exact `base^exp` for integers; fails with `std.Overflow` when it does not fit `u64`.
+pub fn pow_u64(base: u64, exp: u64) -> u64 fails { std.Overflow } {
+    let result: u64 = 1
+    let b = base
+    let e = exp
+    loop {
+        if e == 0 { break result }
+        if e % 2 == 1 { result = std.u64.checked_mul(result, b)? }
+        e /= 2
+        if e > 0 { b = std.u64.checked_mul(b, b)? }
+    }
+}
+
+/// Square root of `x`; negative `x` gives NaN.
+pub fn sqrt(x: f64) -> f64 {
+    std.f64.sqrt(x)
+}
+
+/// Cube root of `x`, including negative values.
+pub fn cbrt(x: f64) -> f64 {
+    std.f64.cbrt(x)
+}
+
+/// `n!`; fails with `std.Overflow` for `n > 20`.
+pub fn factorial(n: u64) -> u64 fails { std.Overflow } {
+    let result: u64 = 1
+    for i in 2..=n {
+        result = std.u64.checked_mul(result, i)?
+    }
+    result
+}
+
+/// Greatest common divisor of `a` and `b` (`0` when both are `0`).
+pub fn gcd(a: u64, b: u64) -> u64 {
+    loop (x: u64 = a, y: u64 = b) {
+        if y == 0 { break x }
+        continue(y, x % y)
+    }
+}
+
+/// Least common multiple of `a` and `b` (`0` when either is `0`).
+pub fn lcm(a: u64, b: u64) -> u64 fails { std.Overflow } {
+    if a == 0 || b == 0 { return 0 }
+    std.u64.checked_mul(a / gcd(a, b), b)?
+}
+
+/// True when `n` is even, including negative values.
+pub fn is_even(n: i64) -> bool {
+    n % 2 == 0
+}
+
+/// True when `n` is odd, including negative values.
+pub fn is_odd(n: i64) -> bool {
+    n % 2 != 0
+}
+
+/// True when `n` is a prime number.
+pub fn is_prime(n: u64) -> bool {
+    if n < 2 { return false }
+    if n == 2 || n == 3 { return true }
+    if n % 2 == 0 || n % 3 == 0 { return false }
+    loop (d: u64 = 5) {
+        if d > n / d { break true }
+        if n % d == 0 || n % (d + 2) == 0 { break false }
+        continue(d + 6)
+    }
+}
+
+/// Nearest whole number to `x`, ties away from zero.
+pub fn round(x: f64) -> f64 {
+    std.f64.round(x)
+}
+
+/// Greatest whole number at or below `x`.
+pub fn floor(x: f64) -> f64 {
+    std.f64.floor(x)
+}
+
+/// Least whole number at or above `x`.
+pub fn ceil(x: f64) -> f64 {
+    std.f64.ceil(x)
+}
+
+/// `part` as a percentage of `total`, or `.None` when `total` is zero or NaN.
+pub fn percentage(part: f64, total: f64) -> Option<f64> {
+    if total == 0.0 || total.is_nan() { .None }
+    else { .Some(part / total * 100.0) }
+}
+
+/// Linear interpolation from `a` (t = 0) to `b` (t = 1); extrapolates outside `[0, 1]`.
+pub fn lerp(a: f64, b: f64, t: f64) -> f64 {
+    std.f64.lerp(a, b, t)
+}
+
+/// Linear interpolation with `t` clamped to `[0, 1]`.
+pub fn lerp_clamped(a: f64, b: f64, t: f64) -> f64 {
+    std.f64.lerp(a, b, std.f64.clamp(t, 0.0, 1.0))
+}
+
+/// Arithmetic mean of `xs`, or `.None` when `xs` is empty.
+pub fn average(xs: [f64]) -> Option<f64> {
+    if xs.len() == 0 { return .None }
+    let total = 0.0
+    for x in xs {
+        total += x
+    }
+    .Some(total / xs.len().to_f64())
+}
+
+/// Sum of `xs`; fails with `std.Overflow` when it does not fit `u64`.
+pub fn sum(xs: [u64]) -> u64 fails { std.Overflow } {
+    let total: u64 = 0
+    for x in xs {
+        total = std.u64.checked_add(total, x)?
+    }
+    total
+}
+
+/// Absolute difference `|a - b|` without underflow.
+pub fn abs_diff(a: u64, b: u64) -> u64 {
+    if a > b { a - b } else { b - a }
+}
+
+test "abs, min, max and clamp" {
+    assert abs(-3.5) == 3.5
+    assert abs_i64(-42)? == 42
+    let o1 = try {
+        abs_i64(std.i64.MIN)?
+        false
+    } catch {
+        std.Overflow { .. } => true,
+    }
+    assert o1
+    assert min(2.0, 5.0) == 2.0
+    assert max(2.0, 5.0) == 5.0
+    assert clamp(10.0, 0.0, 5.0) == 5.0
+    assert clamp(-1.0, 0.0, 5.0) == 0.0
+    assert clamp(10.0, 8.0, 3.0) == 8.0
+    let nan = std.f64.NAN
+    assert clamp(0.5, nan, 1.0) == 0.5
+}
+
+test "square, cube and pow" {
+    assert square(4.0) == 16.0
+    assert square(-3.0) == 9.0
+    assert cube(3.0) == 27.0
+    assert cube(-2.0) == -8.0
+    assert pow(2.0, 10.0) == 1024.0
+    assert pow_u64(2, 10)? == 1024
+    assert pow_u64(7, 0)? == 1
+    assert pow_u64(3, 3)? == 27
+    let o2 = try {
+        pow_u64(std.u64.MAX, 2)?
+        false
+    } catch {
+        std.Overflow { .. } => true,
+    }
+    assert o2
+}
+
+test "roots" {
+    assert sqrt(16.0) == 4.0
+    assert sqrt(2.0) * sqrt(2.0) > 1.999999
+    assert sqrt(-1.0).is_nan()
+    assert cbrt(27.0) == 3.0
+    assert cbrt(-8.0) == -2.0
+}
+
+test "factorial, gcd and lcm" {
+    assert factorial(0)? == 1
+    assert factorial(1)? == 1
+    assert factorial(5)? == 120
+    assert factorial(20)? == 2432902008176640000
+    let o3 = try {
+        factorial(21)?
+        false
+    } catch {
+        std.Overflow { .. } => true,
+    }
+    assert o3
+    assert gcd(12, 8) == 4
+    assert gcd(0, 7) == 7
+    assert gcd(0, 0) == 0
+    assert lcm(4, 6)? == 12
+    assert lcm(0, 5)? == 0
+    let o5 = try {
+        lcm(std.u64.MAX, 2)?
+        false
+    } catch {
+        std.Overflow { .. } => true,
+    }
+    assert o5
+}
+
+test "even, odd and prime" {
+    assert is_even(4)
+    assert is_even(-4)
+    assert is_even(0)
+    assert !is_even(3)
+    assert is_odd(3)
+    assert is_odd(-3)
+    assert !is_odd(0)
+    assert !is_prime(0)
+    assert !is_prime(1)
+    assert is_prime(2)
+    assert is_prime(3)
+    assert is_prime(17)
+    assert is_prime(97)
+    assert !is_prime(4)
+    assert !is_prime(25)
+    assert !is_prime(121)
+}
+
+test "rounding" {
+    assert round(2.5) == 3.0
+    assert round(-2.5) == -3.0
+    assert floor(1.9) == 1.0
+    assert floor(-1.1) == -2.0
+    assert ceil(1.1) == 2.0
+    assert ceil(-1.9) == -1.0
+}
+
+test "percentage and lerp" {
+    assert percentage(25.0, 200.0) == .Some(12.5)
+    assert percentage(1.0, 0.0).is_none()
+    assert lerp(0.0, 10.0, 0.25) == 2.5
+    assert lerp(0.0, 10.0, 2.0) == 20.0
+    assert lerp_clamped(0.0, 10.0, 2.0) == 10.0
+    assert lerp_clamped(0.0, 10.0, -1.0) == 0.0
+}
+
+test "average, sum and abs_diff" {
+    assert average([1.0, 2.0, 3.0]) == .Some(2.0)
+    let empty: [f64] = []
+    assert average(empty).is_none()
+    assert sum([1, 2, 3])? == 6
+    let o4 = try {
+        sum([std.u64.MAX, 1])?
+        false
+    } catch {
+        std.Overflow { .. } => true,
+    }
+    assert o4
+    assert abs_diff(3, 10) == 7
+    assert abs_diff(10, 3) == 7
+}
