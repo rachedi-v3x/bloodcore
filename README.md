@@ -1,4 +1,4 @@
-# BloodCore
+# 🩸 BloodCore
 
 **A general-purpose utility library for the BLOOD programming language.**
 
