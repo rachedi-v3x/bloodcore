@@ -1,0 +1,147 @@
+namespace bldc.string
+
+/// Unicode uppercase of `s`.
+pub fn to_uppercase(s: str) -> str {
+    std.text.upper(s)
+}
+
+/// Unicode lowercase of `s`.
+pub fn to_lowercase(s: str) -> str {
+    std.text.lower(s)
+}
+
+/// `s` with its Unicode scalar values in reverse order.
+pub fn reverse(s: str) -> str {
+    let scalars: Vec<std.text.Char> = []
+    for c in s.chars() {
+        scalars.push(c)
+    }
+    let out = ""
+    let i = scalars.len()
+    loop {
+        if i == 0 { break out }
+        i -= 1
+        std.text.push_scalar(mut out, scalars[i])
+    }
+}
+
+/// True when `s` is not empty and contains only ASCII digits.
+pub fn is_numeric(s: str) -> bool {
+    if s.is_empty() { return false }
+    for i in 0..s.len() {
+        if !std.text.is_ascii_digit(s.byte(i)) { return false }
+    }
+    true
+}
+
+/// True when `s` is not empty and every scalar is alphabetic.
+pub fn is_alphabetic(s: str) -> bool {
+    if s.is_empty() { return false }
+    for c in s.chars() {
+        if !std.text.is_alphabetic(c) { return false }
+    }
+    true
+}
+
+/// True when `s` is not empty and every scalar is alphabetic or numeric.
+pub fn is_alphanumeric(s: str) -> bool {
+    if s.is_empty() { return false }
+    for c in s.chars() {
+        if !std.text.is_alphanumeric(c) { return false }
+    }
+    true
+}
+
+/// `s` as a decimal `u64`, or `.None` when invalid or out of range.
+pub fn to_u64(s: str) -> Option<u64> {
+    try {
+        .Some(std.num.parse_u64(s.trim())?)
+    } catch {
+        std.Overflow { .. } => .None,
+        std.Malformed { .. } => .None,
+    }
+}
+
+/// `s` as a decimal `i64`, or `.None` when invalid or out of range.
+pub fn to_i64(s: str) -> Option<i64> {
+    try {
+        .Some(std.num.parse_i64(s.trim())?)
+    } catch {
+        std.Overflow { .. } => .None,
+        std.Malformed { .. } => .None,
+    }
+}
+
+/// `s` as an `f64`, or `.None` when invalid.
+pub fn to_f64(s: str) -> Option<f64> {
+    try {
+        .Some(std.num.parse_f64(s.trim())?)
+    } catch {
+        std.Malformed { .. } => .None,
+    }
+}
+
+/// Decimal text of `n`.
+pub fn from_u64(n: u64) -> str {
+    let s = ""
+    std.text.push_u64(mut s, n)
+    s
+}
+
+/// Decimal text of `n`.
+pub fn from_i64(n: i64) -> str {
+    let s = ""
+    std.text.push_i64(mut s, n)
+    s
+}
+
+/// Shortest decimal text of `n` that reads back as the same `f64`.
+pub fn from_f64(n: f64) -> str {
+    let s = ""
+    std.text.push_f64_shortest(mut s, n)
+    s
+}
+
+test "case conversion" {
+    assert to_uppercase("Hello, äbc") == "HELLO, ÄBC"
+    assert to_lowercase("HELLO, ÄBC") == "hello, äbc"
+    assert to_uppercase("") == ""
+}
+
+test "reverse is scalar-safe" {
+    assert reverse("abcd") == "dcba"
+    assert reverse("aéb") == "béa"
+    assert reverse("") == ""
+}
+
+test "validation" {
+    assert is_numeric("0123456789")
+    assert !is_numeric("12 a")
+    assert !is_numeric("-1")
+    assert !is_numeric("")
+    assert is_alphabetic("hello")
+    assert is_alphabetic("café")
+    assert !is_alphabetic("a1")
+    assert !is_alphabetic("")
+    assert is_alphanumeric("café42")
+    assert !is_alphanumeric("a_b")
+    assert !is_alphanumeric("")
+}
+
+test "string to number" {
+    assert to_u64(" 42 ") == .Some(42)
+    assert to_u64("-1").is_none()
+    assert to_i64("-42") == .Some(-42)
+    assert to_i64("1.5").is_none()
+    assert to_f64("3.25") == .Some(3.25)
+    assert to_f64("nope").is_none()
+}
+
+test "number to string" {
+    assert from_u64(42) == "42"
+    assert from_i64(-42) == "-42"
+    assert from_f64(1.5) == "1.5"
+    assert to_u64(from_u64(99)) == .Some(99)
+    assert to_i64(from_i64(-99)) == .Some(-99)
+    assert to_f64(from_f64(1.5)) == .Some(1.5)
+}

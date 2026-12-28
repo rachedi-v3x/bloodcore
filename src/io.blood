@@ -1,18 +1,278 @@
 namespace bldc.io
 
-pub fn inputln(prompt: str) -> str 
-needs {std.sys.Stdio} 
-fails {std.sys.IoError, std.Malformed}  {
+/// Standard input reached EOF before a value was entered.
+@derive(Copy)
+pub struct Eof {}
+
+priv fn read_line(prompt: str) -> Option<str>
+needs { std.sys.Stdio }
+fails { std.sys.IoError, std.Malformed } {
     std.sys.Stdio.write_out(prompt)?
-    let buffer = std.bytes.Bytes.new()
-    std.sys.Stdio.read_in(mut buffer)?
-    buffer.to_str()?   
+    let buf = std.bytes.Bytes.new()
+    loop {
+        let n = std.sys.Stdio.read_in_max(mut buf, 1)?
+        if n == 0 { break }
+        if buf.byte(buf.len() - 1) == '\n' { break }
+    }
+    if buf.is_empty() { return .None }
+    let end = buf.len()
+    if buf.byte(end - 1) == '\n' { end -= 1 }
+    if end > 0 && buf.byte(end - 1) == '\r' { end -= 1 }
+    .Some(buf.to_str_range(0, end)?)
 }
 
-pub fn input_u64(prompt: str) -> u64 
-needs {std.sys.Stdio} 
-fails {std.sys.IoError, std.Malformed, std.Overflow}  {
-        let text = inputln(prompt)?
-        std.num.parse_u64(text.trim())?
+priv fn parse_yes_no(text: str) -> Option<bool> {
+    let low = std.text.lower(text.trim())
+    if low == "y" || low == "yes" || low == "true" || low == "1" { .Some(true) }
+    else if low == "n" || low == "no" || low == "false" || low == "0" { .Some(false) }
+    else { .None }
 }
 
+/// Write `text` to stdout without a newline.
+pub fn print(text: str)
+needs { std.sys.Stdio }
+fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(text)?
+}
+
+/// Write `text` to stdout followed by a newline.
+pub fn println(text: str)
+needs { std.sys.Stdio }
+fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("$text\n")?
+}
+
+/// Write `"Error: ..."` to stderr.
+pub fn print_error(text: str)
+needs { std.sys.Stdio }
+fails { std.sys.IoError } {
+    std.sys.Stdio.write_err_bytes("Error: $text\n")?
+}
+
+/// Write `"Success: ..."` to stdout.
+pub fn print_success(text: str)
+needs { std.sys.Stdio }
+fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("Success: $text\n")?
+}
+
+/// Write `"Warning: ..."` to stdout.
+pub fn print_warning(text: str)
+needs { std.sys.Stdio }
+fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("Warning: $text\n")?
+}
+
+/// Read one line of text after writing `prompt`; strips `\n` and `\r`.
+/// Fails with `Eof` when stdin is closed.
+pub fn input(prompt: str) -> str
+needs { std.sys.Stdio }
+fails { Eof, std.sys.IoError, std.Malformed } {
+    let .Some(line) = read_line(prompt)? else { fail Eof {} }
+    line
+}
+
+/// Read a line after `prompt`, returning `""` at EOF.
+pub fn inputln(prompt: str) -> str
+needs { std.sys.Stdio }
+fails { std.sys.IoError, std.Malformed } {
+    read_line(prompt)?.unwrap_or("")
+}
+
+/// Read a `u64`; reprompts on invalid input and fails with `Eof` on EOF.
+pub fn input_u64(prompt: str) -> u64
+needs { std.sys.Stdio }
+fails { Eof, std.sys.IoError, std.Malformed } {
+    loop {
+        let .Some(line) = read_line(prompt)? else { fail Eof {} }
+        let parsed: Option<u64> = try {
+            .Some(std.num.parse_u64(line.trim())?)
+        } catch {
+            std.Overflow { .. } => .None,
+            std.Malformed { .. } => .None,
+        }
+        if parsed is .Some(n) { return n }
+        print_error("Please enter a whole number >= 0.")?
+    }
+}
+
+/// Read an `i64`; reprompts on invalid input and fails with `Eof` on EOF.
+pub fn input_i64(prompt: str) -> i64
+needs { std.sys.Stdio }
+fails { Eof, std.sys.IoError, std.Malformed } {
+    loop {
+        let .Some(line) = read_line(prompt)? else { fail Eof {} }
+        let parsed: Option<i64> = try {
+            .Some(std.num.parse_i64(line.trim())?)
+        } catch {
+            std.Overflow { .. } => .None,
+            std.Malformed { .. } => .None,
+        }
+        if parsed is .Some(n) { return n }
+        print_error("Please enter a whole number.")?
+    }
+}
+
+/// Read an `f64`; reprompts on invalid input and fails with `Eof` on EOF.
+pub fn input_f64(prompt: str) -> f64
+needs { std.sys.Stdio }
+fails { Eof, std.sys.IoError, std.Malformed } {
+    loop {
+        let .Some(line) = read_line(prompt)? else { fail Eof {} }
+        let parsed: Option<f64> = try {
+            .Some(std.num.parse_f64(line.trim())?)
+        } catch {
+            std.Malformed { .. } => .None,
+        }
+        if parsed is .Some(n) { return n }
+        print_error("Please enter a number.")?
+    }
+}
+
+/// Read a boolean (`y/yes/true/1` or `n/no/false/0`); reprompts on invalid input.
+pub fn input_bool(prompt: str) -> bool
+needs { std.sys.Stdio }
+fails { Eof, std.sys.IoError, std.Malformed } {
+    loop {
+        let .Some(line) = read_line("$prompt [y/n]: ")? else { fail Eof {} }
+        if parse_yes_no(line) is .Some(value) { return value }
+        print_error("Please answer yes or no.")?
+    }
+}
+
+/// Read one Unicode character and return it as a `str`; reprompts on invalid input.
+pub fn input_char(prompt: str) -> str
+needs { std.sys.Stdio }
+fails { Eof, std.sys.IoError, std.Malformed } {
+    loop {
+        let .Some(line) = read_line(prompt)? else { fail Eof {} }
+        let c = line.trim()
+        if c.char_count() == 1 { return c }
+        print_error("Please enter exactly one character.")?
+    }
+}
+
+/// Ask a yes/no question where empty input means `false` (No).
+pub fn confirm(prompt: str) -> bool
+needs { std.sys.Stdio }
+fails { Eof, std.sys.IoError, std.Malformed } {
+    loop {
+        let .Some(line) = read_line("$prompt [y/N]: ")? else { fail Eof {} }
+        let text = line.trim()
+        if text.is_empty() { return false }
+        if parse_yes_no(text) is .Some(value) { return value }
+        print_error("Please answer yes or no.")?
+    }
+}
+
+/// Read a line, returning `default` when the input is empty or stdin is closed.
+pub fn input_with_default(prompt: str, default: str) -> str
+needs { std.sys.Stdio }
+fails { std.sys.IoError, std.Malformed } {
+    match read_line("$prompt [$default]: ")? {
+        .Some(line) if !line.trim().is_empty() => line,
+        _ => default.clone(),
+    }
+}
+
+/// Read a non-empty line; reprompts on blank input and fails with `Eof` on EOF.
+pub fn input_required(prompt: str) -> str
+needs { std.sys.Stdio }
+fails { Eof, std.sys.IoError, std.Malformed } {
+    loop {
+        let .Some(line) = read_line(prompt)? else { fail Eof {} }
+        let text = line.trim()
+        if !text.is_empty() { return text }
+        print_error("This field is required.")?
+    }
+}
+
+/// Read a line without echoing it; stdin must be a terminal.
+pub fn password(prompt: str) -> str
+needs { std.sys.Stdio, std.sys.Tty }
+fails { std.sys.IoError, std.Malformed } {
+    let bytes = std.sys.Tty.prompt_no_echo(prompt, 1024)?
+    let text = bytes.to_str()?
+    std.bytes.Bytes.zeroize(mut bytes)
+    text
+}
+
+test "output helpers" {
+    provide { std.sys.Stdio.Capture } {
+        print("a")?
+        println("b")?
+        print_error("bad")?
+        print_success("done")?
+        print_warning("careful")?
+        assert std.sys.Stdio.Capture.stdout_text()? == "ab\nSuccess: done\nWarning: careful\n"
+        assert std.sys.Stdio.Capture.stderr_text()? == "Error: bad\n"
+    }
+}
+
+test "input strips LF and CRLF" {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed_text("one\r\ntwo\nthree")
+        assert input("? ")? == "one"
+        assert input("? ")? == "two"
+        assert input("? ")? == "three"
+        assert inputln("? ")? == ""
+    }
+}
+
+test "numeric input reprompts on bad values" {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed_text("abc\n-1\n42\nxyz\n-7\nnope\n3.25\n")
+        assert input_u64("u: ")? == 42
+        assert input_i64("i: ")? == -7
+        assert input_f64("f: ")? == 3.25
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("Please enter")
+    }
+}
+
+test "bool, char and confirm input" {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed_text("maybe\nYES\nabc\né\nwhatever\ny\n")
+        assert input_bool("ok? ")?
+        assert input_char("c: ")? == "é"
+        assert confirm("sure? ")?
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("[y/N]")
+    }
+}
+
+test "confirm defaults to no" {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed_text("\n")
+        assert !confirm("delete? ")?
+    }
+}
+
+test "input_with_default and input_required" {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed_text("\nchosen\n  \nname  \n")
+        assert input_with_default("city", "Paris")? == "Paris"
+        assert input_with_default("city", "Paris")? == "chosen"
+        assert input_required("name: ")? == "name"
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("required")
+    }
+}
+
+test "input_with_default uses default at EOF" {
+    provide { std.sys.Stdio.Capture } {
+        assert input_with_default("city", "Paris")? == "Paris"
+    }
+}
+
+test "input fails with Eof on closed stdin" {
+    provide { std.sys.Stdio.Capture } {
+        let r = try { input("name: ")? } catch {
+            Eof { .. } => "eof",
+            _ => ?,
+        }
+        assert r == "eof"
+        let n = try { input_u64("n: ")? } catch {
+            Eof { .. } => 0,
+            _ => ?,
+        }
+        assert n == 0
+    }
+}

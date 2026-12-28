@@ -1,0 +1,177 @@
+namespace bldc.convert
+
+/// Trimmed text as a `u64`, or `.None` on invalid text or overflow.
+pub fn to_u64(s: str) -> Option<u64> {
+    bldc.string.to_u64(s)
+}
+
+/// Trimmed text as an `i64`, or `.None` on invalid text or overflow.
+pub fn to_i64(s: str) -> Option<i64> {
+    bldc.string.to_i64(s)
+}
+
+/// Trimmed text as a `u32`, or `.None` on invalid text or overflow.
+pub fn to_u32(s: str) -> Option<u32> {
+    try {
+        .Some(std.num.parse_u32(s.trim())?)
+    } catch {
+        std.Overflow { .. } => .None,
+        std.Malformed { .. } => .None,
+    }
+}
+
+/// Trimmed text as an `i32`, or `.None` on invalid text or overflow.
+pub fn to_i32(s: str) -> Option<i32> {
+    try {
+        .Some(std.num.parse_i32(s.trim())?)
+    } catch {
+        std.Overflow { .. } => .None,
+        std.Malformed { .. } => .None,
+    }
+}
+
+/// Trimmed text as an `f64`, or `.None` on invalid text.
+pub fn to_f64(s: str) -> Option<f64> {
+    bldc.string.to_f64(s)
+}
+
+/// Trimmed text as an `f32`, or `.None` on invalid text.
+pub fn to_f32(s: str) -> Option<f32> {
+    try {
+        .Some(std.num.parse_f32(s.trim())?)
+    } catch {
+        std.Malformed { .. } => .None,
+    }
+}
+
+/// Trimmed text as a boolean: `true/yes/y/1` or `false/no/n/0`, case-insensitive.
+pub fn to_bool(s: str) -> Option<bool> {
+    let low = std.text.lower(s.trim())
+    if low == "true" || low == "yes" || low == "y" || low == "1" { .Some(true) }
+    else if low == "false" || low == "no" || low == "n" || low == "0" { .Some(false) }
+    else { .None }
+}
+
+/// Text of any `Show` value, including numbers and booleans.
+pub fn to_string<T: std.Show + ?Discard>(value: T) -> str {
+    std.text.show(value)
+}
+
+/// `"true"` or `"false"`.
+pub fn from_bool(value: bool) -> str {
+    to_string(value)
+}
+
+/// `n` as an `i64`, or `.None` when `n > std.i64.MAX`.
+pub fn u64_to_i64(n: u64) -> Option<i64> {
+    if n > std.i64.MAX.to_u64() { .None } else { .Some(n.to_i64()) }
+}
+
+/// `n` as a `u64`, or `.None` when `n < 0`.
+pub fn i64_to_u64(n: i64) -> Option<u64> {
+    if n < 0 { .None } else { .Some(n.to_u64()) }
+}
+
+/// `n` as a `u32`, or `.None` when it does not fit.
+pub fn u64_to_u32(n: u64) -> Option<u32> {
+    if n > std.u32.MAX_U64 { .None } else { .Some(n.to_u32()) }
+}
+
+/// `n` as an `i32`, or `.None` when it does not fit.
+pub fn i64_to_i32(n: i64) -> Option<i32> {
+    if n < std.i32.MIN.to_i64() || n > std.i32.MAX.to_i64() { .None } else { .Some(n.to_i32()) }
+}
+
+/// `n` as an `f64`; values above 2^53 may lose precision.
+pub fn u64_to_f64(n: u64) -> f64 {
+    n.to_f64()
+}
+
+/// `n` as an `f64`; values beyond 2^53 may lose precision.
+pub fn i64_to_f64(n: i64) -> f64 {
+    n.to_f64()
+}
+
+/// `x` truncated toward zero as a `u64`, or `.None` for NaN, negative or >= 2^64.
+pub fn f64_to_u64(x: f64) -> Option<u64> {
+    if x.is_nan() || x < 0.0 || x >= 18446744073709551616.0 { .None }
+    else { .Some(x.to_u64()) }
+}
+
+/// `x` truncated toward zero as an `i64`, or `.None` for NaN or out of `i64` range.
+pub fn f64_to_i64(x: f64) -> Option<i64> {
+    if x.is_nan() || x < -9223372036854775808.0 || x >= 9223372036854775808.0 { .None }
+    else { .Some(x.to_i64()) }
+}
+
+/// `0` for `false`, `1` for `true`.
+pub fn bool_to_u64(value: bool) -> u64 {
+    if value { 1 } else { 0 }
+}
+
+/// `false` for `0`, `true` otherwise.
+pub fn u64_to_bool(n: u64) -> bool {
+    n != 0
+}
+
+test "text to numbers" {
+    assert to_u64(" 42 ") == .Some(42)
+    assert to_u64("-1").is_none()
+    assert to_i64("-42") == .Some(-42)
+    assert to_u32("4294967295") == .Some(4294967295)
+    assert to_u32("4294967296").is_none()
+    assert to_i32("-2147483648") == .Some(-2147483648)
+    assert to_i32("2147483648").is_none()
+    assert to_f64("3.25") == .Some(3.25)
+    assert to_f32("1.5") == .Some(1.5)
+    assert to_f64("oops").is_none()
+}
+
+test "text to and from bool" {
+    assert to_bool(" YES ") == .Some(true)
+    assert to_bool("False") == .Some(false)
+    assert to_bool("1") == .Some(true)
+    assert to_bool("0") == .Some(false)
+    assert to_bool("maybe").is_none()
+    assert from_bool(true) == "true"
+    assert from_bool(false) == "false"
+}
+
+test "number to text" {
+    let a: u64 = 42
+    let b: i64 = -7
+    let c: f64 = 1.5
+    assert to_string(a) == "42"
+    assert to_string(b) == "-7"
+    assert to_string(c) == "1.5"
+    assert to_string(true) == "true"
+}
+
+test "checked integer conversions" {
+    assert u64_to_i64(42) == .Some(42)
+    assert u64_to_i64(std.u64.MAX).is_none()
+    assert i64_to_u64(-1).is_none()
+    assert i64_to_u64(42) == .Some(42)
+    assert u64_to_u32(42) == .Some(42)
+    assert u64_to_u32(std.u32.MAX_U64 + 1).is_none()
+    assert i64_to_i32(-42) == .Some(-42)
+    assert i64_to_i32(2147483648).is_none()
+}
+
+test "integer and float conversions" {
+    assert u64_to_f64(42) == 42.0
+    assert i64_to_f64(-42) == -42.0
+    assert f64_to_u64(3.9) == .Some(3)
+    assert f64_to_u64(-0.5).is_none()
+    assert f64_to_u64(std.f64.NAN).is_none()
+    assert f64_to_u64(18446744073709551616.0).is_none()
+    assert f64_to_i64(-3.9) == .Some(-3)
+    assert f64_to_i64(9223372036854775808.0).is_none()
+}
+
+test "bool and integer conversions" {
+    assert bool_to_u64(true) == 1
+    assert bool_to_u64(false) == 0
+    assert u64_to_bool(0) == false
+    assert u64_to_bool(7) == true
+}
