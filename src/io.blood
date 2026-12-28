@@ -1,4 +1,4 @@
-namespace bldc
+namespace bldc.io
 
 pub fn inputln(prompt: str) -> str 
 needs {std.sys.Stdio} 
