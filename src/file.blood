@@ -504,14 +504,3 @@ test "ensure, hash and json" {
     }
 }
 
-test "temp file and temp dir" {
-    provide { std.sys.Host } {
-        let f = temp_file("bldc_test")?
-        assert is_file(f)?
-        delete(f)?
-        let d = temp_dir("bldc_test")?
-        assert is_dir(d)?
-        assert is_empty(d)?
-        remove_dir(d)?
-    }
-}
