@@ -1,0 +1,516 @@
+namespace bldc.file
+
+/// Final component of `path`, or `.None` for empty, root, `.` or `..`.
+pub fn filename(path: str) -> Option<str> {
+    let flavor = std.path.host_flavor()
+    try { .Some(std.path.file_name_in(flavor, path)?) }
+    catch { std.NotFound => .None }
+}
+
+/// Extension after the last `'.'` of the final component (dotfiles have none), or `.None`.
+pub fn extension(path: str) -> Option<str> {
+    let flavor = std.path.host_flavor()
+    try { .Some(std.path.extension_in(flavor, path)?) }
+    catch { std.NotFound => .None }
+}
+
+/// Final component without its extension, or `.None` when there is no filename.
+pub fn stem(path: str) -> Option<str> {
+    let name = filename(path)
+    if name.is_none() { return .None }
+    let leaf = name ?? ""
+    let dot: Option<u64> = try { .Some(std.text.rfind(leaf, ".")?) } catch { std.NotFound => .None }
+    if dot.is_none() || (dot ?? 0) == 0 { .Some(leaf) }
+    else { .Some(leaf[0..dot ?? 0].clone()) }
+}
+
+/// Parent directory of `path`, or `.None` when it is empty or a root.
+pub fn parent(path: str) -> Option<str> {
+    let flavor = std.path.host_flavor()
+    try { .Some(std.path.parent_in(flavor, path)?) }
+    catch { std.NotFound => .None }
+}
+
+/// Joins `child` to `base` using host path separators.
+pub fn join_path(base: str, child: str) -> str {
+    std.path.join_in(std.path.host_flavor(), base, child)
+}
+
+/// Lexically normalizes `.` and `..` components without touching the filesystem.
+pub fn normalize_path(path: str) -> str {
+    std.path.normalize_in(std.path.host_flavor(), path)
+}
+
+/// Resolves `path` against the working directory, folding `.` and `..` and following symlinks.
+pub fn absolute_path(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.path.resolve(path)?
+}
+
+/// Resolves `path` to its canonical location, following symlinks.
+pub fn canonicalize(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.path.resolve(path)?
+}
+
+/// Whole UTF-8 text of `path`; fails `std.Malformed` on invalid UTF-8.
+pub fn read(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    std.sys.Fs.read_text(path)?
+}
+
+/// Whole UTF-8 text of `path`; fails `std.Malformed` on invalid UTF-8.
+pub fn read_text(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    std.sys.Fs.read_text(path)?
+}
+
+/// Whole content of `path` as raw bytes.
+pub fn read_bytes(path: str) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.read(path)?
+}
+
+/// Lines of `path` without line endings.
+pub fn read_lines(path: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    std.text.lines(read_text(path)?)
+}
+
+/// Atomically replaces `path` with UTF-8 `text`, creating it if missing.
+pub fn write(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.write_text(path, text)?
+}
+
+/// Atomically replaces `path` with UTF-8 `text`, creating it if missing.
+pub fn write_text(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.write_text(path, text)?
+}
+
+/// Atomically replaces `path` with raw `bytes`, creating it if missing.
+pub fn write_bytes(path: str, bytes: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.write_atomic(path, bytes)?
+}
+
+/// Atomically writes `lines` to `path`, each terminated by `'\n'`.
+pub fn write_lines(path: str, lines: [str]) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out = ""
+    for line in lines {
+        out.push(line)
+        out.push("\n")
+    }
+    write_text(path, out)?
+}
+
+/// Appends UTF-8 `text` to `path`, creating it if missing.
+pub fn append(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    append_text(path, text)?
+}
+
+/// Appends UTF-8 `text` to `path`, creating it if missing.
+pub fn append_text(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let bytes = Vec.new<u8>()
+    bytes.push_str(text)
+    append_bytes(path, bytes)?
+}
+
+/// Appends raw `bytes` to `path`, creating it if missing.
+pub fn append_bytes(path: str, bytes: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, std.sys.OpenHow.Append)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.write_all(fd, bytes)?
+}
+
+/// Creates an empty file at `path`; fails `std.sys.IoError` with `Exists` if it is already there.
+pub fn create(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, std.sys.OpenHow.CreateNew)?
+    defer std.sys.Fs.close_quiet(move fd)
+}
+
+/// Removes the file, symlink or empty directory at `path`.
+pub fn delete(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.remove(path)?
+}
+
+/// Copies the regular file at `from` to `to`, returning the number of bytes copied.
+pub fn copy(from: str, to: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.copy_file(from, to)?
+}
+
+/// Atomically moves `from` to `to`, replacing an existing target.
+pub fn r#move(from: str, to: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.rename(from, to)?
+}
+
+/// Atomically renames `from` to `to`, replacing an existing target.
+pub fn rename(from: str, to: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.rename(from, to)?
+}
+
+/// Whether anything stands at `path` (including a dangling symlink).
+pub fn exists(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.exists(path)?
+}
+
+/// Whether `path` is a regular file (does not follow a trailing symlink).
+pub fn is_file(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    try {
+        std.sys.Fs.stat(path)?.kind is .File
+    } catch {
+        std.sys.IoError { kind: .NotFound } => false,
+        _ => ?,
+    }
+}
+
+/// Whether `path` is a directory (does not follow a trailing symlink).
+pub fn is_dir(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    try {
+        std.sys.Fs.stat(path)?.kind is .Dir
+    } catch {
+        std.sys.IoError { kind: .NotFound } => false,
+        _ => ?,
+    }
+}
+
+/// Length of `path` in bytes.
+pub fn size(path: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.stat(path)?.len
+}
+
+/// POSIX permission bits (`mode & 0o777`) of `path`, or `0` where unavailable.
+pub fn permissions(path: str) -> u16 needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.stat(path)?.mode & 0o777u16
+}
+
+/// Modification timestamp of `path`.
+pub fn modified_time(path: str) -> std.time.Timestamp needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.stat(path)?.modified
+}
+
+/// Whether a file has zero bytes or a directory has no entries.
+pub fn is_empty(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let st = std.sys.Fs.stat(path)?
+    if st.kind is .Dir { std.sys.Fs.list(path)?.len() == 0 }
+    else { st.len == 0 }
+}
+
+/// Cuts or extends the file at `path` to exactly `len` bytes.
+pub fn truncate(path: str, len: u64) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, std.sys.OpenHow.ReadWrite)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.truncate(fd, len)?
+}
+
+/// Empties the file at `path` without removing it.
+pub fn clear(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    truncate(path, 0)?
+}
+
+/// Creates `path` as a directory; fails if its parent does not exist.
+pub fn create_dir(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.create_dir(path)?
+}
+
+/// Creates `path` and every missing parent directory (`mkdir -p`).
+pub fn create_dirs(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(path)?
+}
+
+/// Ensures `path` is a directory, creating missing parents.
+pub fn ensure_dir(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(path)?
+}
+
+/// Removes an empty directory at `path`.
+pub fn remove_dir(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.remove(path)?
+}
+
+/// Removes `path` and its entire subtree (never follows symlinks); missing paths are fine.
+pub fn remove_dir_all(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.remove_tree(path)?
+}
+
+/// Names of the direct children of `dir`.
+pub fn list_dir(dir: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let entries = std.sys.Fs.list(dir)?
+    let names = Vec.new<str>()
+    for entry in entries {
+        names.push(move entry.name)
+    }
+    names
+}
+
+/// Full paths of every entry below `root`, depth first (symlinks listed, never followed).
+pub fn walk_dir(root: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let entries = std.fs_ops.walk_dir(root)?
+    let paths = Vec.new<str>()
+    for entry in entries {
+        paths.push(move entry.path)
+    }
+    paths
+}
+
+/// Full paths of non-directory entries below `root` (including symlinks).
+pub fn find_files(root: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let entries = std.fs_ops.walk_dir(root)?
+    let paths = Vec.new<str>()
+    for entry in entries {
+        if !entry.is_dir { paths.push(move entry.path) }
+    }
+    paths
+}
+
+/// Full paths of subdirectories below `root` (excluding `root` itself).
+pub fn find_dirs(root: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let entries = std.fs_ops.walk_dir(root)?
+    let paths = Vec.new<str>()
+    for entry in entries {
+        if entry.is_dir { paths.push(move entry.path) }
+    }
+    paths
+}
+
+/// Number of files below `root` (or `1` when `root` is a file).
+pub fn count_files(root: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
+    if is_file(root)? { return 1 }
+    find_files(root)?.len()
+}
+
+/// Number of subdirectories below `root` (excluding `root` itself).
+pub fn count_dirs(root: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
+    if is_file(root)? { return 0 }
+    find_dirs(root)?.len()
+}
+
+/// Absolute working directory of the process.
+pub fn current_dir() -> str needs { std.sys.FsSys } fails { std.sys.IoError } {
+    std.sys.cwd()?
+}
+
+/// Creates an exclusive empty scratch file under the host temp directory and returns its path.
+pub fn temp_file(prefix: str) -> str needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+    let t = std.fs_ops.TempFile.create(prefix)?
+    let path = std.fs_ops.TempFile.path(t)
+    std.fs_ops.TempFile.close(move t)?
+    path
+}
+
+/// Creates an exclusive empty scratch directory under the host temp directory.
+pub fn temp_dir(prefix: str) -> str needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+    let base = std.sys.temp_dir()
+    let (pid, nonce) = std.sys.Fs.temp_seed(prefix)
+    let attempt: u64 = 0
+    loop {
+        let name = "$prefix-$pid-$nonce-$attempt"
+        let candidate = join_path(base, name)
+        let created: bool = try {
+            std.sys.Fs.create_dir(candidate)?
+            true
+        } catch {
+            std.sys.IoError { kind: .Exists } => false,
+            _ => ?,
+        }
+        if created { break candidate }
+        attempt = attempt + 1
+    }
+}
+
+/// Lowercase hex BLAKE3 hash of `path`'s bytes.
+pub fn file_hash(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.enc.hex_32(std.hash.blake3(read_bytes(path)?))
+}
+
+/// Whether the two files have identical bytes.
+pub fn compare_files(a: str, b: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.bytes.eq(read_bytes(a)?, read_bytes(b)?)
+}
+
+/// Total size in bytes of `path` and everything below it if it is a directory.
+pub fn recursive_size(path: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError, std.Overflow } {
+    if is_file(path)? { return size(path)? }
+    let total: u64 = 0
+    for entry in std.fs_ops.walk_dir(path)? {
+        total = std.u64.checked_add(total, std.sys.Fs.stat(entry.path)?.len)?
+    }
+    total
+}
+
+/// Creates missing parent directories and an empty file at `path` if it does not exist.
+pub fn ensure_file(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dir = parent(path)
+    if dir.is_some() { std.sys.Fs.make_dir_all(dir ?? "")? }
+    let created: bool = try {
+        let fd = std.sys.Fs.open(path, std.sys.OpenHow.CreateNew)?
+        std.sys.Fs.close_quiet(move fd)
+        true
+    } catch {
+        std.sys.IoError { kind: .Exists } => false,
+        _ => ?,
+    }
+    if !created && !is_file(path)? {
+        fail std.sys.io(std.sys.IoKind.Exists, path)
+    }
+}
+
+/// Decodes the UTF-8 JSON text at `path` as `T`.
+pub fn read_json<T: std.Json>(path: str) -> T needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    std.json.decode<T>(read_text(path)?)?
+}
+
+/// Encodes `value` as JSON and atomically writes it to `path`.
+pub fn write_json<T: std.Json>(path: str, value: T) needs { std.sys.Fs } fails { std.sys.IoError } {
+    write_text(path, std.json.encode(value))?
+}
+
+test "path helpers" {
+    assert filename("/a/b/c.txt") == .Some("c.txt")
+    assert filename("/") == .None
+    assert extension("/a/b/c.txt") == .Some("txt")
+    assert extension("/a/.bashrc") == .None
+    assert stem("/a/b/c.txt") == .Some("c")
+    assert stem("/a/.bashrc") == .Some(".bashrc")
+    assert parent("/a/b/c.txt") == .Some("/a/b")
+    assert parent("/") == .None
+    assert join_path("/a/b", "c.txt") == "/a/b/c.txt"
+    assert normalize_path("/a/b/../c/./d") == "/a/c/d"
+}
+
+test "read and write text" {
+    provide { std.sys.MemFs } {
+        write_text("/hello.txt", "hello")?
+        assert read("/hello.txt")? == "hello"
+        assert read_text("/hello.txt")? == "hello"
+        assert size("/hello.txt")? == 5
+        write("/hello.txt", "new")?
+        assert read_text("/hello.txt")? == "new"
+        let missing = try {
+            read_text("/missing.txt")?
+            false
+        } catch {
+            std.sys.IoError { kind: .NotFound } => true,
+            _ => ?,
+        }
+        assert missing
+    }
+}
+
+test "read and write bytes and lines" {
+    provide { std.sys.MemFs } {
+        write_bytes("/data.bin", b"\x00\x01\xff")?
+        assert compare_files("/data.bin", "/data.bin")?
+        assert read_bytes("/data.bin")? == b"\x00\x01\xff"
+        let lines: [str] = ["one", "two", "three"]
+        write_lines("/lines.txt", lines)?
+        assert read_lines("/lines.txt")? == lines
+        assert read_text("/lines.txt")? == "one\ntwo\nthree\n"
+    }
+}
+
+test "append, truncate and clear" {
+    provide { std.sys.MemFs } {
+        write_text("/log.txt", "a")?
+        append_text("/log.txt", "b")?
+        append("/log.txt", "c")?
+        assert read_text("/log.txt")? == "abc"
+        append_bytes("/log.txt", b"d")?
+        assert read_text("/log.txt")? == "abcd"
+        truncate("/log.txt", 2)?
+        assert read_text("/log.txt")? == "ab"
+        clear("/log.txt")?
+        assert is_empty("/log.txt")?
+    }
+}
+
+test "create, delete, copy, move and rename" {
+    provide { std.sys.MemFs } {
+        create("/empty.txt")?
+        assert exists("/empty.txt")?
+        assert is_file("/empty.txt")?
+        assert !is_dir("/empty.txt")?
+        assert size("/empty.txt")? == 0
+        let dup = try {
+            create("/empty.txt")?
+            false
+        } catch {
+            std.sys.IoError { kind: .Exists } => true,
+            _ => ?,
+        }
+        assert dup
+        write_text("/empty.txt", "body")?
+        let copied = copy("/empty.txt", "/copy.txt")?
+        assert copied == 4
+        assert compare_files("/empty.txt", "/copy.txt")?
+        rename("/copy.txt", "/renamed.txt")?
+        assert !exists("/copy.txt")?
+        assert exists("/renamed.txt")?
+        r#move("/renamed.txt", "/moved.txt")?
+        assert read_text("/moved.txt")? == "body"
+        delete("/moved.txt")?
+        assert !exists("/moved.txt")?
+        delete("/empty.txt")?
+    }
+}
+
+test "directories and walk" {
+    provide { std.sys.MemFs } {
+        create_dirs("/root/sub/deep")?
+        assert is_dir("/root/sub")?
+        assert is_empty("/root/sub/deep")?
+        assert !is_empty("/root/sub")?
+        write_text("/root/a.txt", "A")?
+        write_text("/root/sub/b.txt", "B")?
+        write_text("/root/sub/deep/c.txt", "C")?
+        assert list_dir("/root")?.len() == 2
+        assert walk_dir("/root")?.len() == 5
+        assert find_files("/root")?.len() == 3
+        assert find_dirs("/root")?.len() == 2
+        assert count_files("/root")? == 3
+        assert count_dirs("/root")? == 2
+        assert count_files("/root/a.txt")? == 1
+        assert count_dirs("/root/a.txt")? == 0
+        assert recursive_size("/root")? == 3
+        assert file_hash("/root/a.txt")? == std.enc.hex_32(std.hash.blake3(b"A"))
+        let d = try {
+            remove_dir("/root/sub")?
+            false
+        } catch {
+            std.sys.IoError { kind: .NotEmpty } => true,
+            _ => ?,
+        }
+        assert d
+        remove_dir_all("/root")?
+        assert !exists("/root")?
+    }
+}
+
+test "absolute paths and metadata" {
+    provide { std.sys.MemFs } {
+        create_dirs("/work")?
+        write_text("/work/a.txt", "data")?
+        assert absolute_path("/work/../work/a.txt")? == "/work/a.txt"
+        assert canonicalize("/work/a.txt")? == "/work/a.txt"
+        assert modified_time("/work/a.txt")?.ns == std.sys.Fs.stat("/work/a.txt")?.modified.ns
+        let perms = permissions("/work/a.txt")?
+        assert perms <= 0o777u16
+    }
+}
+
+test "ensure, hash and json" {
+    provide { std.sys.MemFs } {
+        ensure_dir("/a/b")?
+        assert is_dir("/a/b")?
+        ensure_file("/a/b/c.txt")?
+        assert is_file("/a/b/c.txt")?
+        ensure_file("/a/b/c.txt")?
+        assert is_empty("/a/b/c.txt")?
+        write_json("/a/data.json", 42u64)?
+        assert read_json<u64>("/a/data.json")? == 42
+    }
+}
+
+test "temp file and temp dir" {
+    provide { std.sys.Host } {
+        let f = temp_file("bldc_test")?
+        assert is_file(f)?
+        delete(f)?
+        let d = temp_dir("bldc_test")?
+        assert is_dir(d)?
+        assert is_empty(d)?
+        remove_dir(d)?
+    }
+}

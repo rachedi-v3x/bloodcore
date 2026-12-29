@@ -1,0 +1,492 @@
+namespace bldc.time
+
+/// Current wall-clock UTC instant.
+pub fn now() -> std.time.Timestamp needs { std.sys.Clock } {
+    std.sys.Clock.wall()
+}
+
+/// Current local calendar date.
+pub fn today() -> std.time.Date needs { std.sys.Clock } fails { std.sys.IoError } {
+    std.time.local(std.sys.Clock.wall())?.date
+}
+
+/// Timestamp from whole Unix seconds, or `.None` on overflow.
+pub fn timestamp(seconds: i64) -> Option<std.time.Timestamp> {
+    let ns: Option<i64> = try { .Some(std.i64.checked_mul(seconds, 1_000_000_000i64)?) }
+    catch { std.Overflow => .None }
+    if ns.is_none() { return .None }
+    .Some(std.time.Timestamp { ns: ns ?? 0 })
+}
+
+/// Timestamp from Unix milliseconds, or `.None` on overflow.
+pub fn timestamp_ms(milliseconds: i64) -> Option<std.time.Timestamp> {
+    let ns: Option<i64> = try { .Some(std.i64.checked_mul(milliseconds, 1_000_000i64)?) }
+    catch { std.Overflow => .None }
+    if ns.is_none() { return .None }
+    .Some(std.time.Timestamp { ns: ns ?? 0 })
+}
+
+/// Whole seconds since the Unix epoch, floored toward negative infinity.
+pub fn unix_seconds(t: std.time.Timestamp) -> i64 {
+    let sec = t.ns / 1_000_000_000i64
+    if t.ns < 0 && t.ns % 1_000_000_000i64 != 0 { sec - 1 } else { sec }
+}
+
+/// Whole milliseconds since the Unix epoch, floored toward negative infinity.
+pub fn unix_milliseconds(t: std.time.Timestamp) -> i64 {
+    let ms = t.ns / 1_000_000i64
+    if t.ns < 0 && t.ns % 1_000_000i64 != 0 { ms - 1 } else { ms }
+}
+
+/// Seconds east of UTC at `t` in the local time zone, daylight saving included.
+pub fn timezone_offset(t: std.time.Timestamp) -> i64 needs { std.sys.Clock } fails { std.sys.IoError } {
+    std.sys.Clock.zone_offset(t)?
+}
+
+/// Local date of `t`.
+pub fn date_of(t: std.time.Timestamp) -> std.time.Date needs { std.sys.Clock } fails { std.sys.IoError } {
+    std.time.local(t)?.date
+}
+
+/// Local time of day of `t`.
+pub fn time_of(t: std.time.Timestamp) -> std.time.TimeOfDay needs { std.sys.Clock } fails { std.sys.IoError } {
+    std.time.local(t)?.time
+}
+
+/// Safe constructor for `std.time.Date`, returning `.None` for invalid calendar dates.
+pub fn date(year: i32, month: u8, day: u8) -> Option<std.time.Date> {
+    if month < 1u8 || month > 12u8 || day < 1u8 || day > 31u8 { return .None }
+    try {
+        .Some(std.time.date(year, std.time.Month(month), std.time.Day(day))?)
+    } catch {
+        std.Malformed => .None,
+    }
+}
+
+/// Whether `(year, month, day)` names a real calendar date.
+pub fn is_valid_date(year: i32, month: u8, day: u8) -> bool {
+    date(year, month, day).is_some()
+}
+
+/// Safe constructor for `std.time.TimeOfDay` from hour, minute and second.
+pub fn time(hour: u8, minute: u8, second: u8) -> Option<std.time.TimeOfDay> {
+    if hour > 23u8 || minute > 59u8 || second > 59u8 { return .None }
+    .Some(std.time.TimeOfDay {
+        hour: std.time.Hour(hour),
+        minute: std.time.Minute(minute),
+        second: std.time.Second(second),
+        nano: std.time.Nano(0u32),
+    })
+}
+
+/// Day of the week for `d`.
+pub fn weekday(d: std.time.Date) -> std.time.Weekday {
+    std.time.weekday(d)
+}
+
+/// 1-based day of the year (`1..=365`, or `366` in leap years).
+pub fn day_of_year(d: std.time.Date) -> u16 {
+    let first = std.time.date(d.year, std.time.Month(1u8), std.time.Day(1u8)) ?? d
+    (std.time.days_from_civil(d) - std.time.days_from_civil(first) + 1).to_u16()
+}
+
+/// ISO 8601 week number (`1..=53`) of `d`, where week 1 contains the year's first Thursday.
+pub fn week_of_year(d: std.time.Date) -> u8 {
+    let thursday = add_days(d, 4i64 - weekday_number(std.time.weekday(d)).to_i64()) ?? d
+    ((day_of_year(thursday) - 1u16 + 7u16) / 7u16).to_u8()
+}
+
+/// Whether `year` is a leap year.
+pub fn is_leap(year: i32) -> bool {
+    std.time.is_leap(year)
+}
+
+/// Number of days in `month` of `year`, or `0` for an invalid month number.
+pub fn days_in_month(year: i32, month: u8) -> u8 {
+    if month < 1u8 || month > 12u8 { return 0u8 }
+    std.time.days_in_month(year, std.time.Month(month))
+}
+
+/// Shifts `d` by `days`, returning `.None` outside the calendar range.
+pub fn add_days(d: std.time.Date, days: i64) -> Option<std.time.Date> {
+    std.time.add_days_checked(d, days)
+}
+
+/// Shifts `d` back by `days`, returning `.None` outside the calendar range.
+pub fn sub_days(d: std.time.Date, days: i64) -> Option<std.time.Date> {
+    if days == std.i64.MIN { return .None }
+    std.time.add_days_checked(d, -days)
+}
+
+/// Shifts `d` by `months`, clamping the day to the target month's length.
+pub fn add_months(d: std.time.Date, months: i64) -> Option<std.time.Date> {
+    std.time.add_months_checked(d, months)
+}
+
+/// Shifts `d` back by `months`, clamping the day to the target month's length.
+pub fn sub_months(d: std.time.Date, months: i64) -> Option<std.time.Date> {
+    if months == std.i64.MIN { return .None }
+    std.time.add_months_checked(d, -months)
+}
+
+/// Shifts `d` by `years`, clamping February 29 to February 28 in non-leap years.
+pub fn add_years(d: std.time.Date, years: i64) -> Option<std.time.Date> {
+    let months: Option<i64> = try { .Some(std.i64.checked_mul(years, 12i64)?) }
+    catch { std.Overflow => .None }
+    if months.is_none() { return .None }
+    std.time.add_months_checked(d, months ?? 0)
+}
+
+/// Shifts `d` back by `years`, clamping February 29 to February 28 in non-leap years.
+pub fn sub_years(d: std.time.Date, years: i64) -> Option<std.time.Date> {
+    if years == std.i64.MIN { return .None }
+    add_years(d, -years)
+}
+
+/// Signed number of days from `a` to `b`.
+pub fn days_between(a: std.time.Date, b: std.time.Date) -> i64 {
+    std.time.days_from_civil(b) - std.time.days_from_civil(a)
+}
+
+/// Days from today until `target` (negative if `target` is in the past).
+pub fn days_until(target: std.time.Date) -> i64 needs { std.sys.Clock } fails { std.sys.IoError } {
+    days_between(today()?, target)
+}
+
+/// Days from `past` until today (negative if `past` is in the future).
+pub fn days_since(past: std.time.Date) -> i64 needs { std.sys.Clock } fails { std.sys.IoError } {
+    days_between(past, today()?)
+}
+
+/// Whole years elapsed since `birth`, clamped at `0`.
+pub fn age(birth: std.time.Date) -> i32 needs { std.sys.Clock } fails { std.sys.IoError } {
+    let now_date = today()?
+    let years = now_date.year - birth.year
+    if years <= 0 { return 0 }
+    if now_date.month < birth.month
+        || (now_date.month == birth.month && now_date.day < birth.day) {
+        years = years - 1
+    }
+    if years < 0 { 0 } else { years }
+}
+
+/// Whether `d` is Saturday or Sunday.
+pub fn is_weekend(d: std.time.Date) -> bool {
+    let w = weekday(d)
+    w is .Sat || w is .Sun
+}
+
+/// Whether `d` is Monday through Friday.
+pub fn is_weekday(d: std.time.Date) -> bool {
+    !is_weekend(d)
+}
+
+/// Nearest `w` on or after `d` (`0..=6` days ahead).
+pub fn next_weekday(d: std.time.Date, w: std.time.Weekday) -> std.time.Date {
+    let delta = (weekday_number(w) + 7u64 - weekday_number(weekday(d))) % 7u64
+    add_days(d, delta.to_i64()) ?? d
+}
+
+/// Nearest `w` on or before `d` (`0..=6` days back).
+pub fn previous_weekday(d: std.time.Date, w: std.time.Weekday) -> std.time.Date {
+    let delta = (weekday_number(weekday(d)) + 7u64 - weekday_number(w)) % 7u64
+    sub_days(d, delta.to_i64()) ?? d
+}
+
+/// Whether two dates fall on the same calendar day.
+pub fn is_same_day(a: std.time.Date, b: std.time.Date) -> bool {
+    a.year == b.year && a.month == b.month && a.day == b.day
+}
+
+/// Whether two dates fall in the same month and year.
+pub fn is_same_month(a: std.time.Date, b: std.time.Date) -> bool {
+    a.year == b.year && a.month == b.month
+}
+
+/// Whether two dates fall in the same year.
+pub fn is_same_year(a: std.time.Date, b: std.time.Date) -> bool {
+    a.year == b.year
+}
+
+/// Formats `t` in the local zone as `YYYY-MM-DD HH:MM:SS`.
+pub fn format(t: std.time.Timestamp) -> str needs { std.sys.Clock } fails { std.sys.IoError } {
+    std.time.format_civil(std.time.local(t)?, "%Y-%m-%d %H:%M:%S")
+}
+
+/// Formats `t` in UTC as an RFC 3339 / ISO 8601 timestamp ending in `Z`.
+pub fn format_iso8601(t: std.time.Timestamp) -> str {
+    std.time.format_rfc3339(t)
+}
+
+/// Formats `d` as `YYYY-MM-DD`.
+pub fn format_date(d: std.time.Date) -> str {
+    std.time.format_date(d)
+}
+
+/// Formats `t` as 24-hour `HH:MM:SS`.
+pub fn format_time(t: std.time.TimeOfDay) -> str {
+    std.time.format_time(t)
+}
+
+/// Formats `t` as 12-hour `HH:MM:SS AM` or `HH:MM:SS PM`.
+pub fn to_12_hour(t: std.time.TimeOfDay) -> str {
+    let h: u64 = t.hour.to_u64()
+    let h12 = if h == 0u64 { 12u64 } else if h > 12u64 { h - 12u64 } else { h }
+    let suffix = if h < 12u64 { " AM" } else { " PM" }
+    let out = ""
+    std.text.push_u64_pad_start(mut out, h12, 2u64, std.text.Char(48))
+    out.push(":")
+    std.text.push_u64_pad_start(mut out, t.minute.to_u64(), 2u64, std.text.Char(48))
+    out.push(":")
+    std.text.push_u64_pad_start(mut out, t.second.to_u64(), 2u64, std.text.Char(48))
+    out.push(suffix)
+    out
+}
+
+/// Parses an RFC 3339 / ISO 8601 timestamp, returning `.None` on malformed input.
+pub fn parse(text: str) -> Option<std.time.Timestamp> {
+    try { .Some(std.time.parse_rfc3339(text)?) }
+    catch { std.Malformed => .None }
+}
+
+/// Local midnight at the start of `t`'s day; fails `std.Overflow` outside the timestamp range.
+pub fn start_of_day(t: std.time.Timestamp) -> std.time.Timestamp needs { std.sys.Clock } fails { std.sys.IoError, std.Overflow } {
+    let local = std.time.local(t)?
+    let offset = std.sys.Clock.zone_offset(t)?
+    let day_ns = std.i64.checked_mul(std.time.days_from_civil(local.date), 86_400_000_000_000i64)?
+    std.time.Timestamp { ns: std.i64.checked_sub(day_ns, std.i64.checked_mul(offset, 1_000_000_000i64)?)? }
+}
+
+/// One nanosecond before the next local midnight of `t`'s day.
+pub fn end_of_day(t: std.time.Timestamp) -> std.time.Timestamp needs { std.sys.Clock } fails { std.sys.IoError, std.Overflow } {
+    std.time.Timestamp { ns: std.i64.checked_add(start_of_day(t)?.ns, 86_399_999_999_999i64)? }
+}
+
+/// Signed span from `earlier` to `later`, clamped to `i64` nanoseconds.
+pub fn duration_since(earlier: std.time.Timestamp, later: std.time.Timestamp) -> std.time.Duration {
+    std.time.between(earlier, later)
+}
+
+/// Span from now until `target`.
+pub fn duration_until(target: std.time.Timestamp) -> std.time.Duration needs { std.sys.Clock } {
+    std.time.between(std.sys.Clock.wall(), target)
+}
+
+/// Elapsed wall-clock span since `earlier`.
+pub fn elapsed_since(earlier: std.time.Timestamp) -> std.time.Duration needs { std.sys.Clock } {
+    std.time.between(earlier, std.sys.Clock.wall())
+}
+
+/// Starts a monotonic stopwatch.
+pub fn stopwatch() -> std.time.Timer needs { std.sys.Clock } {
+    std.time.Timer.start()
+}
+
+/// Milliseconds elapsed on a monotonic `Timer`.
+pub fn elapsed_ms(timer: std.time.Timer) -> u64 needs { std.sys.Clock } {
+    std.time.Timer.elapsed_ms(timer)
+}
+
+/// Blocks for `d`.
+pub fn sleep(d: std.time.Duration) needs { std.sys.Clock } {
+    std.time.sleep(d)
+}
+
+/// Blocks for at least about `ms` milliseconds.
+pub fn sleep_ms(ms: u64) needs { std.sys.Clock } {
+    std.time.sleep(std.time.nanos(ms.saturating_mul(1_000_000u64)))
+}
+
+/// Blocks for at least about `seconds` seconds.
+pub fn countdown(seconds: u64) needs { std.sys.Clock } {
+    sleep_ms(seconds.saturating_mul(1000u64))
+}
+
+/// A duration of `n` milliseconds.
+pub fn milliseconds(n: i64) -> std.time.Duration {
+    std.time.millis(n)
+}
+
+/// A duration of `n` seconds.
+pub fn seconds(n: i64) -> std.time.Duration {
+    std.time.seconds(n)
+}
+
+/// A duration of `n` minutes, failing `std.Overflow` on overflow.
+pub fn minutes(n: i64) -> std.time.Duration fails { std.Overflow } {
+    std.time.millis(std.i64.checked_mul(n, 60_000i64)?)
+}
+
+/// A duration of `n` hours, failing `std.Overflow` on overflow.
+pub fn hours(n: i64) -> std.time.Duration fails { std.Overflow } {
+    std.time.millis(std.i64.checked_mul(n, 3_600_000i64)?)
+}
+
+/// A duration of `n` days, failing `std.Overflow` on overflow.
+pub fn days(n: i64) -> std.time.Duration fails { std.Overflow } {
+    std.time.millis(std.i64.checked_mul(n, 86_400_000i64)?)
+}
+
+/// Formats `d` as a compact human-readable span such as `1h 2m 3s` or `350ms`.
+pub fn duration_format(d: std.time.Duration) -> str {
+    if d.ns == std.i64.MIN { return "-292y 47w 3d 15h 30m 28s" }
+    let sign = if d.ns < 0 { "-" } else { "" }
+    let total_ms = (if d.ns < 0 { -d.ns } else { d.ns }) / 1_000_000i64
+    let ms = total_ms % 1000i64
+    let total_s = total_ms / 1000i64
+    let sec = total_s % 60i64
+    let total_min = total_s / 60i64
+    let min = total_min % 60i64
+    let total_h = total_min / 60i64
+    let hour = total_h % 24i64
+    let day = total_h / 24i64
+    let out = sign
+    if day > 0 { out.push("$day"); out.push("d ") }
+    if hour > 0 { out.push("$hour"); out.push("h ") }
+    if min > 0 { out.push("$min"); out.push("m ") }
+    if sec > 0 { out.push("$sec"); out.push("s") }
+    if out.len() == 0u64 || (day == 0i64 && hour == 0i64 && min == 0i64 && sec == 0i64) {
+        out.push("$ms")
+        out.push("ms")
+    } else if ms > 0i64 && day == 0i64 {
+        out.push(" ")
+        out.push("$ms")
+        out.push("ms")
+    }
+    out
+}
+
+fn weekday_number(w: std.time.Weekday) -> u64 {
+    if w is .Mon { 0u64 }
+    else if w is .Tue { 1u64 }
+    else if w is .Wed { 2u64 }
+    else if w is .Thu { 3u64 }
+    else if w is .Fri { 4u64 }
+    else if w is .Sat { 5u64 }
+    else { 6u64 }
+}
+
+layer Clock.Day2026: std.sys.Clock {
+    fn now() -> u64 { 1_000u64 }
+    fn sleep(d: std.time.Duration) { }
+    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: 1_781_524_800_000_000_000i64 } }
+    fn zone_offset(t: std.time.Timestamp) -> i64 { 3600i64 }
+}
+
+test "timestamp conversions" {
+    provide { std.sys.Clock.Test } {
+        let t = timestamp(0i64).get()?
+        assert t.ns == 0i64
+        assert timestamp_ms(1500i64).get()?.ns == 1_500_000_000i64
+        assert unix_seconds(timestamp_ms(-1i64).get()?) == -1i64
+        assert unix_milliseconds(timestamp_ms(-1i64).get()?) == -1i64
+        assert unix_seconds(timestamp_ms(2500i64).get()?) == 2i64
+        assert unix_milliseconds(timestamp_ms(2500i64).get()?) == 2500i64
+        assert timestamp(std.i64.MAX).is_none()
+        let t2 = timestamp(1_700_000_000i64).get()?
+        assert duration_since(t, t2).ns == 1_700_000_000_000_000_000i64
+        assert format_iso8601(t2) == "2023-11-14T22:13:20Z"
+        assert parse("2023-11-14T22:13:20Z").get()? == t2
+        assert parse("not-a-date").is_none()
+    }
+}
+
+test "calendar dates" {
+    let d = date(2026u32.to_i32(), 6u8, 15u8).get()?
+    assert is_valid_date(2026u32.to_i32(), 6u8, 15u8)
+    assert !is_valid_date(2025u32.to_i32(), 2u8, 29u8)
+    assert is_valid_date(2024u32.to_i32(), 2u8, 29u8)
+    assert date(2026u32.to_i32(), 2u8, 30u8).is_none()
+    assert date(2026u32.to_i32(), 13u8, 1u8).is_none()
+    assert time(24u8, 0u8, 0u8).is_none()
+    assert time(23u8, 59u8, 59u8).is_some()
+    assert is_leap(2024u32.to_i32())
+    assert !is_leap(2026u32.to_i32())
+    assert days_in_month(2024u32.to_i32(), 2u8) == 29u8
+    assert days_in_month(2026u32.to_i32(), 2u8) == 28u8
+    assert days_in_month(2026u32.to_i32(), 13u8) == 0u8
+    assert day_of_year(d) == 166u16
+    assert week_of_year(d) == 25u8
+    assert weekday(d) is .Mon
+    assert !is_weekend(d)
+    assert is_weekday(d)
+    assert is_weekend(next_weekday(d, .Sat))
+    assert next_weekday(d, .Mon) == d
+    assert previous_weekday(d, .Mon) == d
+    assert days_between(d, add_days(d, 10i64).get()?) == 10i64
+}
+
+test "date arithmetic" {
+    let d = date(2024u32.to_i32(), 1u8, 31u8).get()?
+    assert add_months(d, 1i64).get()? == date(2024u32.to_i32(), 2u8, 29u8).get()?
+    assert sub_months(d, 1i64).get()? == date(2023u32.to_i32(), 12u8, 31u8).get()?
+    assert add_years(date(2024u32.to_i32(), 2u8, 29u8).get()?, 1i64) == date(2025u32.to_i32(), 2u8, 28u8)
+    assert sub_years(d, 1i64).get()? == date(2023u32.to_i32(), 1u8, 31u8).get()?
+    assert add_days(d, 1i64).get()? == date(2024u32.to_i32(), 2u8, 1u8).get()?
+    assert sub_days(d, 1i64).get()? == date(2024u32.to_i32(), 1u8, 30u8).get()?
+    assert sub_days(d, std.i64.MIN).is_none()
+    assert sub_months(d, std.i64.MIN).is_none()
+    assert sub_years(d, std.i64.MIN).is_none()
+    assert is_same_day(d, date(2024u32.to_i32(), 1u8, 31u8).get()?)
+    assert is_same_month(d, date(2024u32.to_i32(), 1u8, 1u8).get()?)
+    assert is_same_year(d, date(2024u32.to_i32(), 12u8, 31u8).get()?)
+}
+
+test "formatting" {
+    let d = date(2026u32.to_i32(), 6u8, 15u8).get()?
+    assert format_date(d) == "2026-06-15"
+    let t1 = time(0u8, 5u8, 9u8).get()?
+    assert format_time(t1) == "00:05:09"
+    assert to_12_hour(t1) == "12:05:09 AM"
+    let t2 = time(12u8, 30u8, 0u8).get()?
+    assert to_12_hour(t2) == "12:30:00 PM"
+    let t3 = time(23u8, 59u8, 59u8).get()?
+    assert to_12_hour(t3) == "11:59:59 PM"
+    assert duration_format(milliseconds(350i64)) == "350ms"
+    assert duration_format(seconds(3i64)) == "3s"
+    assert duration_format(std.time.millis(3_723_000i64)) == "1h 2m 3s"
+    assert duration_format(std.time.millis(-1_500i64)).starts_with("-1s")
+}
+
+test "durations and clock" {
+    provide { std.sys.Clock.Test } {
+        assert milliseconds(1500i64).ns == 1_500_000_000i64
+        assert seconds(2i64).ns == 2_000_000_000i64
+        assert minutes(2i64)?.ns == 120_000_000_000i64
+        assert hours(1i64)?.ns == 3_600_000_000_000i64
+        assert days(1i64)?.ns == 86_400_000_000_000i64
+        let epoch = timestamp(0i64).get()?
+        assert start_of_day(epoch)?.ns == 0i64
+        assert end_of_day(epoch)?.ns == 86_399_999_999_999i64
+        assert timezone_offset(epoch)? == 0i64
+        assert date_of(epoch)? == date(1970u32.to_i32(), 1u8, 1u8).get()?
+        assert format(epoch)? == "1970-01-01 00:00:00"
+        let sw = stopwatch()
+        sleep_ms(5u64)
+        assert elapsed_ms(sw) >= 5u64
+        countdown(0u64)
+        assert now().ns > 0i64
+    }
+}
+
+test "today and relative dates" {
+    provide { Clock.Day2026 } {
+        let target = date(2026u32.to_i32(), 6u8, 20u8).get()?
+        let birth = date(2000u32.to_i32(), 6u8, 15u8).get()?
+        assert today()? == date(2026u32.to_i32(), 6u8, 15u8).get()?
+        assert date_of(now())? == today()?
+        assert time_of(now())?.hour == 13u8
+        assert timezone_offset(now())? == 3600i64
+        assert days_until(target)? == 5i64
+        assert days_since(target)? == -5i64
+        assert age(birth)? == 26i32
+        assert age(add_days(birth, 1i64).get()?)? == 25i32
+        let end = duration_until(timestamp(1_781_524_900i64).get()?)
+        assert end.ns == 100_000_000_000i64
+        assert elapsed_since(timestamp(1_781_524_700i64).get()?).ns == 100_000_000_000i64
+        let day_start = start_of_day(now())?
+        assert day_start.ns == 1_781_478_000_000_000_000i64
+        assert end_of_day(now())?.ns == 1_781_564_399_999_999_999i64
+        assert format(now())? == "2026-06-15 13:00:00"
+    }
+}
