@@ -35,10 +35,10 @@ BloodCore currently provides six utility modules:
 
 ## 📦 Installation
 
-Add BloodCore **v0.1.3** to your BLOOD project using the package manager:
+Add BloodCore **v0.1.4** to your BLOOD project using the package manager:
 
 ```bash
-blood pkg add https://github.com/rachedi-v3x/bloodcore.git --tag v0.1.3 --name bldc
+blood pkg add https://github.com/rachedi-v3x/bloodcore.git --tag v0.1.4 --name bldc
 blood pkg lock
 ```
 
@@ -56,9 +56,9 @@ deps: [
         name: "bldc",
         source: .Git {
             url: "https://github.com/rachedi-v3x/bloodcore.git",
-            tag: "v0.1.3"
+            tag: "v0.1.4"
         },
-        caps: [.Stdio, .Tty, .Fs, .Env, .Clock, .FsSys]
+        caps: [.Stdio, .Tty, .Fs, .Env, .Clock]
     }
 ]
 ```
@@ -69,11 +69,9 @@ deps: [
 | `.Tty` | `bldc.io.password`. |
 | `.Fs` | Most `bldc.file` filesystem operations. |
 | `.Env` | `bldc.file.temp_file()` and `bldc.file.temp_dir()`. |
-| `.FsSys` | `bldc.file.current_dir()`. |
 | `.Clock` | Clock-dependent `bldc.time` functions, including current-time and sleep operations. |
 
-`bldc.file` path-only helpers do not require filesystem capabilities. `.Fs` covers the filesystem operations except temporary file/directory creation, which needs `.Env`, and `current_dir()`, which needs `.FsSys`.
-
+`bldc.file` path-only helpers do not require filesystem capabilities. `.Fs` covers the filesystem operations except temporary file/directory creation, which needs `.Env`.
 Grant only the capabilities required by the functionality you use.
 
 ---
@@ -275,7 +273,7 @@ All filesystem functions raise `std.sys.IoError`. Text-reading functions also ra
 | `find_files(root)` / `find_dirs(root)` | Finds files or directories recursively. |
 | `count_files(root)` / `count_dirs(root)` | Counts entries below the root, excluding the root itself. |
 | `recursive_size(path)` | Calculates the checked total byte size of a directory tree. |
-| `current_dir()` | Returns the process working directory; requires `.FsSys`. |
+| `current_dir()` | Returns the process working directory as a resolved path; requires `.Fs`. |
 | `temp_file(prefix)` / `temp_dir(prefix)` | Creates an exclusive scratch file or directory under the host temporary directory; requires `.Env`. |
 | `file_hash(path)` | Returns a lowercase hexadecimal BLAKE3 digest. |
 | `compare_files(a, b)` | Checks whether two files contain identical bytes. |
@@ -503,7 +501,7 @@ Future development aims to expand its functionality while maintaining the projec
 
 **GitHub:** [rachedi-v3x/BloodCore](https://github.com/rachedi-v3x/bloodcore)
 
-**Version documented:** `v0.1.3`
+**Version documented:** `v0.1.4`
 
 ---
 
