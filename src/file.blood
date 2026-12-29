@@ -277,9 +277,10 @@ pub fn count_dirs(root: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError
     find_dirs(root)?.len()
 }
 
+
 /// Absolute working directory of the process.
-pub fn current_dir() -> str needs { std.sys.FsSys } fails { std.sys.IoError } {
-    std.sys.cwd()?
+pub fn current_dir() -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.path.resolve(".")?
 }
 
 /// Creates an exclusive empty scratch file under the host temp directory and returns its path.
