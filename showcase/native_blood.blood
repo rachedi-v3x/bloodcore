@@ -1,0 +1,240 @@
+/// Stockroom console: a small interactive inventory desk, written with the standard library only.
+namespace stock
+
+priv const MAX_UNITS: u64 = 1_000_000
+
+/// Standard input ended while a value was expected.
+@derive(Copy)
+priv struct Eof {}
+
+priv struct Item {
+    code: str,
+    name: str,
+    units: u64,
+    price: f64,
+    perishable: bool,
+}
+
+priv fn say(text: str)
+needs { std.sys.Stdio }
+fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("$text\n")?
+}
+
+priv fn complain(text: str)
+needs { std.sys.Stdio }
+fails { std.sys.IoError } {
+    std.sys.Stdio.write_err_bytes("Error: $text\n")?
+}
+
+/// Writes `prompt` and reads one line.
+priv fn ask(mut reader: std.io.StdinLineReader, prompt: str) -> str
+needs { std.sys.Stdio }
+fails { Eof, std.sys.IoError, std.Malformed, std.io.TooLong } {
+    std.sys.Stdio.write_out(prompt)?
+    let .Some(line) = reader.next_line()? else { fail Eof {} }
+    line
+}
+
+priv fn ask_default(mut reader: std.io.StdinLineReader, prompt: str, default: str) -> str
+needs { std.sys.Stdio }
+fails { std.sys.IoError, std.Malformed, std.io.TooLong } {
+    std.sys.Stdio.write_out("$prompt [$default]: ")?
+    match reader.next_line()? {
+        .Some(line) if !line.trim().is_empty() => line,
+        _ => default.clone(),
+    }
+}
+
+priv fn ask_required(mut reader: std.io.StdinLineReader, prompt: str) -> str
+needs { std.sys.Stdio }
+fails { Eof, std.sys.IoError, std.Malformed, std.io.TooLong } {
+    loop {
+        let line = ask(mut reader, prompt)?
+        if !line.trim().is_empty() { return line.trim() }
+        complain("This field is required.")?
+    }
+}
+
+priv fn ask_u64(mut reader: std.io.StdinLineReader, prompt: str) -> u64
+needs { std.sys.Stdio }
+fails { Eof, std.sys.IoError, std.Malformed, std.io.TooLong } {
+    loop {
+        let line = ask(mut reader, prompt)?
+        try { return std.num.parse_u64(line.trim())? } catch {
+            std.Overflow { .. } | std.Malformed { .. } => complain("Please enter a whole number >= 0.")?,
+        }
+    }
+}
+
+priv fn ask_f64(mut reader: std.io.StdinLineReader, prompt: str) -> f64
+needs { std.sys.Stdio }
+fails { Eof, std.sys.IoError, std.Malformed, std.io.TooLong } {
+    loop {
+        let line = ask(mut reader, prompt)?
+        try { return std.num.parse_f64(line.trim())? } catch {
+            std.Malformed { .. } => complain("Please enter a number.")?,
+        }
+    }
+}
+
+priv fn ask_yes_no(mut reader: std.io.StdinLineReader, prompt: str, blank_is_no: bool) -> bool
+needs { std.sys.Stdio }
+fails { Eof, std.sys.IoError, std.Malformed, std.io.TooLong } {
+    loop {
+        match std.text.lower(ask(mut reader, prompt)?.trim()) {
+            "y" | "yes" | "true" | "1" => return true,
+            "n" | "no" | "false" | "0" => return false,
+            "" if blank_is_no => return false,
+            _ => complain("Please answer yes or no.")?,
+        }
+    }
+}
+
+priv fn is_alphanumeric(text: str) -> bool {
+    for c in text.chars() {
+        if !std.text.is_alphanumeric(c) { return false }
+    }
+    !text.is_empty()
+}
+
+/// Index of the item with `code`.
+priv fn find(items: [Item], code: str) -> Option<u64> {
+    for i in 0..items.len() {
+        if items[i].code == code { return .Some(i) }
+    }
+    .None
+}
+
+/// Value of one stock line, rounded to cents.
+priv fn line_value(item: Item) -> f64 {
+    std.f64.round(item.units.to_f64() * item.price * 100.0) / 100.0
+}
+
+priv fn choose(mut reader: std.io.StdinLineReader, items: [Item]) -> Option<u64>
+needs { std.sys.Stdio }
+fails { Eof, std.sys.IoError, std.Malformed, std.io.TooLong } {
+    let code = std.text.upper(ask_required(mut reader, "Code: ")?.trim())
+    let found = find(items, code)
+    if found.is_none() { complain("No item with code $code.")? }
+    found
+}
+
+priv fn add_item(mut reader: std.io.StdinLineReader, mut items: Vec<Item>)
+needs { std.sys.Stdio }
+fails { Eof, std.sys.IoError, std.Malformed, std.io.TooLong } {
+    let code = std.text.upper(ask_required(mut reader, "Code: ")?)
+    if !is_alphanumeric(code) {
+        complain("Code must be letters and digits.")?
+        return
+    }
+    if find(items, code) is .Some(_) {
+        complain("Code already exists.")?
+        return
+    }
+    let name = ask_required(mut reader, "Name: ")?
+    let units = ask_u64(mut reader, "Units: ")?
+    let price = ask_f64(mut reader, "Unit price: ")?
+    if units > MAX_UNITS || !(price > 0.0 && price <= 1000000.0) {
+        complain("Units or price out of range.")?
+        return
+    }
+    let perishable = ask_yes_no(mut reader, "Perishable? [y/n]: ", false)?
+    items.push(Item { code, name, units, price, perishable })
+    say("Success: Added.")?
+}
+
+priv fn report(items: [Item], low: u64)
+needs { std.sys.Stdio }
+fails { std.sys.IoError, std.Overflow } {
+    if items.is_empty() {
+        say("No items.")?
+        return
+    }
+    let count: u64 = 0
+    let price_sum = 0.0
+    let total = 0.0
+    let largest = 0.0
+    for item in items {
+        count = std.u64.checked_add(count, item.units)?
+        price_sum += item.price
+        total += line_value(item)
+        largest = std.f64.max(largest, line_value(item))
+    }
+    for item in items {
+        let value = line_value(item)
+        let share = std.f64.round(if total == 0.0 { 0.0 } else { value / total * 100.0 })
+        let fresh = if item.perishable { " [perishable]" } else { "" }
+        let flag = if item.units < low { " LOW" } else { "" }
+        say("${item.code} ${item.name}: ${item.units} x ${item.price} = $value ($share%)$fresh$flag")?
+    }
+    let average = price_sum / items.len().to_f64()
+    say("Units: $count | Value: $total | Avg price: $average | Largest: $largest")?
+}
+
+pub fn run()
+needs { std.sys.Stdio }
+fails { Eof, std.sys.IoError, std.Malformed, std.Overflow, std.io.TooLong, std.NotFound } {
+    // Unbounded line length, matching BloodCore's reader.
+    let reader = std.io.StdinLineReader.new(std.io.Options.bounded(std.u64.MAX))
+    let title = std.text.upper(ask_default(mut reader, "Warehouse", "Main")?.trim())
+    let low = std.num.parse_u64(ask_default(mut reader, "Low-stock level", "5")?.trim()) ?? 5
+    say("== $title STOCKROOM ==")?
+    let items: Vec<Item> = []
+    loop {
+        let command = ask_required(mut reader, "add/sell/restock/find/remove/report/quit> ")?
+        match std.text.lower(command.trim()) {
+            "add" => add_item(mut reader, mut items)?,
+            "sell" => {
+                let .Some(i) = choose(mut reader, items)? else { continue }
+                let amount = ask_u64(mut reader, "Units to sell: ")?
+                if amount > items[i].units {
+                    say("Warning: Only ${items[i].units} in stock.")?
+                    continue
+                }
+                items[i].units -= amount
+                say("Success: Sold $amount.")?
+                if items[i].units < low { say("Warning: ${items[i].code} is low.")? }
+            },
+            "restock" => {
+                let .Some(i) = choose(mut reader, items)? else { continue }
+                let amount = ask_u64(mut reader, "Units received: ")?
+                if amount > MAX_UNITS - items[i].units {
+                    complain("Stock limit is $MAX_UNITS.")?
+                    continue
+                }
+                items[i].units += amount
+                say("Success: Restocked.")?
+            },
+            "find" => {
+                let .Some(i) = choose(mut reader, items)? else { continue }
+                say("${items[i].name}: ${items[i].units} units, value ${line_value(items[i])}")?
+            },
+            "remove" => {
+                let .Some(i) = choose(mut reader, items)? else { continue }
+                if ask_yes_no(mut reader, "Remove ${items[i].name}? [y/N]: ", true)? {
+                    let _ = items.remove(i)?
+                    say("Success: Removed.")?
+                }
+            },
+            "report" => report(items, low)?,
+            "quit" => break,
+            _ => complain("Unknown command.")?,
+        }
+    }
+}
+
+pub fn main() -> u8
+needs { std.sys.Stdio }
+fails { std.sys.IoError, std.Malformed, std.Overflow, std.io.TooLong, std.NotFound } {
+    try {
+        run()?
+        0
+    } catch {
+        Eof { .. } => {
+            say("Warning: Input closed.")?
+            0
+        },
+        _ => ?,
+    }
+}

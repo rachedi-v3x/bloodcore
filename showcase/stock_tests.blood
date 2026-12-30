@@ -1,0 +1,55 @@
+namespace stock
+
+priv const MENU: str = "add/sell/restock/find/remove/report/quit> "
+
+test "a full session prints the expected transcript" {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed_text("north\n\nadd\nab1\nApples\n10\n0.5\ny\nsell\nAB1\n7\nreport\nquit\n")
+        run()?
+        let expected: Vec<str> = [
+            "Warehouse [Main]: Low-stock level [5]: == NORTH STOCKROOM ==\n",
+            "${MENU}Code: Name: Units: Unit price: Perishable? [y/n]: Success: Added.\n",
+            "${MENU}Code: Units to sell: Success: Sold 7.\nWarning: AB1 is low.\n",
+            "${MENU}AB1 Apples: 3 x 0.5 = 1.5 (100.0%) [perishable] LOW\n",
+            "Units: 3 | Value: 1.5 | Avg price: 0.5 | Largest: 1.5\n",
+            "${MENU}",
+        ]
+        assert std.sys.Stdio.Capture.stdout_text()? == std.text.join(expected, "")
+        assert std.sys.Stdio.Capture.stderr_text()? == ""
+    }
+}
+
+test "bad input is rejected or reprompted" {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed_text("\nabc\nfly\nadd\na-b\nadd\nx1\n\nPear\n-2\n4\nfree\n-1\nreport\nquit\n")
+        run()?
+        let errors: Vec<str> = [
+            "Error: Unknown command.\n",
+            "Error: Code must be letters and digits.\n",
+            "Error: This field is required.\n",
+            "Error: Please enter a whole number >= 0.\n",
+            "Error: Please enter a number.\n",
+            "Error: Units or price out of range.\n",
+        ]
+        assert std.sys.Stdio.Capture.stderr_text()? == std.text.join(errors, "")
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("No items.")
+    }
+}
+
+test "remove needs confirmation and stock limits hold" {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed_text("\n\nadd\nk\nKiwi\n5\n2\nmaybe\nno\nrestock\nk\n1000000\nsell\nk\n9\nremove\nk\n\nremove\nk\ny\nfind\nk\nquit\n")
+        run()?
+        let out = std.sys.Stdio.Capture.stdout_text()?
+        assert out.contains("Warning: Only 5 in stock.")
+        assert out.contains("Success: Removed.")
+        assert std.sys.Stdio.Capture.stderr_text()? == "Error: Please answer yes or no.\nError: Stock limit is 1000000.\nError: No item with code K.\n"
+    }
+}
+
+test "closed input exits cleanly" {
+    provide { std.sys.Stdio.Capture } {
+        assert main()? == 0
+        assert std.sys.Stdio.Capture.stdout_text()?.ends_with("Warning: Input closed.\n")
+    }
+}

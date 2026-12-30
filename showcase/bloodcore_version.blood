@@ -1,0 +1,152 @@
+/// Stockroom console: a small interactive inventory desk, written with BloodCore.
+namespace stock
+
+priv const MAX_UNITS: u64 = 1_000_000
+
+priv struct Item {
+    code: str,
+    name: str,
+    units: u64,
+    price: f64,
+    perishable: bool,
+}
+
+/// Index of the item with `code`.
+priv fn find(items: [Item], code: str) -> Option<u64> {
+    for i in 0..items.len() {
+        if items[i].code == code { return .Some(i) }
+    }
+    .None
+}
+
+/// Value of one stock line, rounded to cents.
+priv fn line_value(item: Item) -> f64 {
+    bldc.math.round(item.units.to_f64() * item.price * 100.0) / 100.0
+}
+
+priv fn choose(items: [Item]) -> Option<u64>
+needs { std.sys.Stdio }
+fails { bldc.io.Eof, std.sys.IoError, std.Malformed } {
+    let code = bldc.string.to_uppercase(bldc.io.input_required("Code: ")?.trim())
+    let found = find(items, code)
+    if found.is_none() { bldc.io.print_error("No item with code $code.")? }
+    found
+}
+
+priv fn add_item(mut items: Vec<Item>)
+needs { std.sys.Stdio }
+fails { bldc.io.Eof, std.sys.IoError, std.Malformed } {
+    let code = bldc.string.to_uppercase(bldc.io.input_required("Code: ")?)
+    if !bldc.string.is_alphanumeric(code) {
+        bldc.io.print_error("Code must be letters and digits.")?
+        return
+    }
+    if find(items, code) is .Some(_) {
+        bldc.io.print_error("Code already exists.")?
+        return
+    }
+    let name = bldc.io.input_required("Name: ")?
+    let units = bldc.io.input_u64("Units: ")?
+    let price = bldc.io.input_f64("Unit price: ")?
+    if units > MAX_UNITS || !(price > 0.0 && price <= 1000000.0) {
+        bldc.io.print_error("Units or price out of range.")?
+        return
+    }
+    let perishable = bldc.io.input_bool("Perishable?")?
+    items.push(Item { code, name, units, price, perishable })
+    bldc.io.print_success("Added.")?
+}
+
+priv fn report(items: [Item], low: u64)
+needs { std.sys.Stdio }
+fails { std.sys.IoError, std.Overflow } {
+    if items.is_empty() {
+        bldc.io.println("No items.")?
+        return
+    }
+    let units: Vec<u64> = []
+    let prices: Vec<f64> = []
+    let total = 0.0
+    let largest = 0.0
+    for item in items {
+        units.push(item.units)
+        prices.push(item.price)
+        total += line_value(item)
+        largest = bldc.math.max(largest, line_value(item))
+    }
+    for item in items {
+        let value = line_value(item)
+        let share = bldc.math.round(bldc.math.percentage(value, total) ?? 0.0)
+        let fresh = if item.perishable { " [perishable]" } else { "" }
+        let flag = if item.units < low { " LOW" } else { "" }
+        bldc.io.println("${item.code} ${item.name}: ${item.units} x ${item.price} = $value ($share%)$fresh$flag")?
+    }
+    let count = bldc.math.sum(units)?
+    let average = bldc.math.average(prices) ?? 0.0
+    bldc.io.println("Units: $count | Value: $total | Avg price: $average | Largest: $largest")?
+}
+
+pub fn run()
+needs { std.sys.Stdio }
+fails { bldc.io.Eof, std.sys.IoError, std.Malformed, std.Overflow, std.NotFound } {
+    let title = bldc.string.to_uppercase(bldc.io.input_with_default("Warehouse", "Main")?.trim())
+    let low = bldc.convert.to_u64(bldc.io.input_with_default("Low-stock level", "5")?) ?? 5
+    bldc.io.println("== $title STOCKROOM ==")?
+    let items: Vec<Item> = []
+    loop {
+        let command = bldc.io.input_required("add/sell/restock/find/remove/report/quit> ")?
+        match bldc.string.to_lowercase(command.trim()) {
+            "add" => add_item(mut items)?,
+            "sell" => {
+                let .Some(i) = choose(items)? else { continue }
+                let amount = bldc.io.input_u64("Units to sell: ")?
+                if amount > items[i].units {
+                    bldc.io.print_warning("Only ${items[i].units} in stock.")?
+                    continue
+                }
+                items[i].units -= amount
+                bldc.io.print_success("Sold $amount.")?
+                if items[i].units < low { bldc.io.print_warning("${items[i].code} is low.")? }
+            },
+            "restock" => {
+                let .Some(i) = choose(items)? else { continue }
+                let amount = bldc.io.input_u64("Units received: ")?
+                if amount > MAX_UNITS - items[i].units {
+                    bldc.io.print_error("Stock limit is $MAX_UNITS.")?
+                    continue
+                }
+                items[i].units += amount
+                bldc.io.print_success("Restocked.")?
+            },
+            "find" => {
+                let .Some(i) = choose(items)? else { continue }
+                bldc.io.println("${items[i].name}: ${items[i].units} units, value ${line_value(items[i])}")?
+            },
+            "remove" => {
+                let .Some(i) = choose(items)? else { continue }
+                if bldc.io.confirm("Remove ${items[i].name}?")? {
+                    let _ = items.remove(i)?
+                    bldc.io.print_success("Removed.")?
+                }
+            },
+            "report" => report(items, low)?,
+            "quit" => break,
+            _ => bldc.io.print_error("Unknown command.")?,
+        }
+    }
+}
+
+pub fn main() -> u8
+needs { std.sys.Stdio }
+fails { std.sys.IoError, std.Malformed, std.Overflow, std.NotFound } {
+    try {
+        run()?
+        0
+    } catch {
+        bldc.io.Eof { .. } => {
+            bldc.io.print_warning("Input closed.")?
+            0
+        },
+        _ => ?,
+    }
+}

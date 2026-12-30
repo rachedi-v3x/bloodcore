@@ -1,0 +1,40 @@
+diff --git a/src/file.blood b/src/file.blood
+index 4258e2a..f7d4335 100644
+--- a/src/file.blood
++++ b/src/file.blood
+@@ -230,7 +230,7 @@ pub fn list_dir(dir: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoErr
+     let entries = std.sys.Fs.list(dir)?
+     let names = Vec.new<str>()
+     for entry in entries {
+-        names.push(move entry.name)
++        names.push(entry.name.clone())
+     }
+     names
+ }
+@@ -240,7 +240,7 @@ pub fn walk_dir(root: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoEr
+     let entries = std.fs_ops.walk_dir(root)?
+     let paths = Vec.new<str>()
+     for entry in entries {
+-        paths.push(move entry.path)
++        paths.push(entry.path.clone())
+     }
+     paths
+ }
+@@ -250,7 +250,7 @@ pub fn find_files(root: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.Io
+     let entries = std.fs_ops.walk_dir(root)?
+     let paths = Vec.new<str>()
+     for entry in entries {
+-        if !entry.is_dir { paths.push(move entry.path) }
++        if !entry.is_dir { paths.push(entry.path.clone()) }
+     }
+     paths
+ }
+@@ -260,7 +260,7 @@ pub fn find_dirs(root: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoE
+     let entries = std.fs_ops.walk_dir(root)?
+     let paths = Vec.new<str>()
+     for entry in entries {
+-        if entry.is_dir { paths.push(move entry.path) }
++        if entry.is_dir { paths.push(entry.path.clone()) }
+     }
+     paths
+ }
