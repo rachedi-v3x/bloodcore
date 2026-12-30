@@ -34,14 +34,10 @@ Both implementations provide the same functionality:
 
 ### 📊 The Difference
 
-| Implementation | Lines of Code |
-| :------------- | ------------: |
-| Native BLOOD   |           215 |
-| With BloodCore |           140 |
 
 **BloodCore achieves 34.9% fewer lines of code**, saving 75 lines while maintaining the same application functionality.
 
-\<p align="center">   \<img src="showcase/assets/native-blood.png"        width="49%"        alt="Native BLOOD implementation">   \<img src="showcase/assets/bloodcore-version.png"        width="49%"        alt="BloodCore implementation"> \</p>
+\<p align="center">   \<img src="showcase/assets/native-blood.png"        width="49%"        alt="Native BLOOD implementation">   \<img src="showcase/assets/ahowcase-preview.png"        width="49%"        alt="BloodCore implementation"> \</p>
 
 \<p align="center">   \<strong>Native BLOOD vs. BloodCore\</strong>\<br>   Less boilerplate. More reusable utilities. Cleaner code. \</p>
 
