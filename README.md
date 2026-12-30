@@ -9,7 +9,49 @@ It provides reusable functions and helper utilities that reduce repetitive code,
 The goal is to build a lightweight, reliable, and beginner-friendly collection of utilities that developers can easily integrate into their BLOOD projects.
 
 ---
+## 🖥️ Showcase
 
+### One Stockroom App, Written Twice
+
+The same interactive inventory management application, implemented in two ways:
+
+- **Native BLOOD** — Using the standard language features.
+- **BloodCore** — Using reusable utilities from the BloodCore library.
+
+Both implementations provide the same functionality:
+
+- Add and remove products.
+- Sell and restock inventory.
+- Search for products.
+- Generate inventory reports.
+- Validate user input.
+
+\<p align="center">
+&#x20; \<img src="showcase/assets/showcase-preview\.png"
+&#x20;      alt="BloodCore Showcase Preview"
+&#x20;      width="100%">
+\</p>
+
+### 📊 The Difference
+
+| Implementation | Lines of Code |
+| :------------- | ------------: |
+| Native BLOOD   |           215 |
+| With BloodCore |           140 |
+
+**BloodCore achieves 34.9% fewer lines of code**, saving 75 lines while maintaining the same application functionality.
+
+\<p align="center">   \<img src="showcase/assets/native-blood.png"        width="49%"        alt="Native BLOOD implementation">   \<img src="showcase/assets/bloodcore-version.png"        width="49%"        alt="BloodCore implementation"> \</p>
+
+\<p align="center">   \<strong>Native BLOOD vs. BloodCore\</strong>\<br>   Less boilerplate. More reusable utilities. Cleaner code. \</p>
+
+### 🔍 Explore the Comparison
+
+\<p align="center">   \<a href="showcase/bloodcore-comparison.html">     \<strong>Explore the Interactive Comparison →\</strong>   \</a> \</p>
+
+This example demonstrates how BloodCore reduces repetitive code and simplifies everyday development while keeping application logic readable, organized, and focused.
+
+---
 ## ✨ Features
 
 BloodCore currently provides six utility modules:
