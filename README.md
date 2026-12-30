@@ -9,41 +9,6 @@ It provides reusable functions and helper utilities that reduce repetitive code,
 The goal is to build a lightweight, reliable, and beginner-friendly collection of utilities that developers can easily integrate into their BLOOD projects.
 
 ---
-## 🖥️ Showcase
-
-### One Stockroom App, Written Twice
-
-The same interactive inventory management application, implemented in two ways:
-
-- **Native BLOOD** — Using the standard language features.
-- **BloodCore** — Using reusable utilities from the BloodCore library.
-
-Both implementations provide the same functionality:
-
-- Add and remove products.
-- Sell and restock inventory.
-- Search for products.
-- Generate inventory reports.
-- Validate user input.
-
-\<p align="center">
-&#x20; \<img src="showcase/assets/howcase-preview.png"
-&#x20;      alt="BloodCore Showcase Preview"
-&#x20;      width="100%">
-\</p>
-
-### 📊 The Difference
-
-| Implementation | Lines of Code |
-| :------------- | ------------: |
-| Native BLOOD   |           215 |
-| With BloodCore |           140 |
-
-**BloodCore achieves 34.9% fewer lines of code**, saving 75 lines while maintaining the same application functionality.
-
-.
-
----
 ## ✨ Features
 
 BloodCore currently provides six utility modules:
@@ -494,6 +459,34 @@ blood lint
 These commands check the project, run its tests, and perform linting.
 
 ---
+
+## 🖥️ Showcase
+
+### One Stockroom App, Written Twice
+
+The same interactive inventory management application, implemented in two ways:
+
+- **Native BLOOD** — Using the standard language features.
+- **BloodCore** — Using reusable utilities from the BloodCore library.
+
+Both implementations provide the same functionality:
+
+- Add and remove products.
+- Sell and restock inventory.
+- Search for products.
+- Generate inventory reports.
+- Validate user input.
+
+
+### 📊 The Difference
+
+| Implementation | Lines of Code |
+| :------------- | ------------: |
+| Native BLOOD   |           215 |
+| With BloodCore |           140 |
+
+**BloodCore achieves 34.9% fewer lines of code**, saving 75 lines while maintaining the same application functionality.
+**For more details**, check the showcase / directory, which contains the complete source code and implementation comparison.
 
 ## ⚙️ Requirements
 
