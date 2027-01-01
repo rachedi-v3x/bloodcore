@@ -1,5 +1,5 @@
 /// Stockroom console: a small interactive inventory desk, written with BloodCore.
-namespace stock
+namespace stock.bloodcore
 
 priv const MAX_UNITS: u64 = 1_000_000
 

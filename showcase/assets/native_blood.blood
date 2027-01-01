@@ -1,5 +1,5 @@
 /// Stockroom console: a small interactive inventory desk, written with the standard library only.
-namespace stock
+namespace stock.native
 
 priv const MAX_UNITS: u64 = 1_000_000
 
