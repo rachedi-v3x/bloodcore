@@ -490,7 +490,7 @@ Both implementations provide the same functionality:
 
 ## ⚙️ Requirements
 
-- [BLOOD](https://blood.tools/) v0.0.23 or compatible.
+- [BLOOD](https://blood.tools/) v0.0.30 or compatible.
 - BLOOD package manager.
 
 ---
